@@ -1,0 +1,21 @@
+{
+  "catalog_version": 1,
+  "modpacks": [
+    {
+      "id": "watussi-smp",
+      "name": "Watussi SMP",
+      "description": "Servidor principal de Watussi",
+      "tag": "Deadlock",
+      "image": "https://github.com/watussidev/watussilauncher/releases/download/Deadlock/cover-3f2a9c1b7e.png",
+      "published": true
+    },
+    {
+      "id": "watussi-apocalypse",
+      "name": "Watussi Apocalypse",
+      "description": "Una experiencia de supervivencia",
+      "tag": "Apocalypse",
+      "image": "",
+      "published": false
+    }
+  ]
+}

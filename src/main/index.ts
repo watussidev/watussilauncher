@@ -2,31 +2,35 @@ import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } from 'electro
 import fs from 'fs';
 import path from 'path';
 import { autoUpdater } from 'electron-updater';
-import { P, Paths, ensureTree, resolveRoot, writeRootPointer } from './paths';
+import { P, Paths, ensureTree, resolveRoot, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta } from './paths';
 import { initLog, log } from './log';
 import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
 import { clampRam, totalRamMb, MIN_RAM_MB } from './system';
 import { syncModpack, prepareGame, gameArgv, friendly, javaSummary } from './pipeline';
-import { readInstalled, fetchRemote, Modpack } from './modpack/manifest';
+import { readInstalled, fetchRemote, packSource, Modpack } from './modpack/manifest';
+import { Catalog, CatalogEntry, fetchCatalog, emptyCatalog, validateCatalog } from './catalog/catalog';
 import { forgeVersionId } from './forge/forge';
 import { versionJsonPath } from './minecraft/install';
 import { launchGame } from './launch/launch';
-import { GitHub, buildPublish, publish, AddFile } from './admin/publish';
+import { GitHub, buildPublish, publish, AddFile, PackMeta } from './admin/publish';
+import { startDeviceFlow, pollDeviceFlow } from './admin/auth';
+import { loadCatalog, createPack, updatePack, setCover, setPublished, deletePack } from './admin/catalogAdmin';
 import { isAbort } from './net/download';
 
-const PACK: { name: string; repo: string; tag: string } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'modpack.json'), 'utf8'));
+const CFG: { repo: string; githubClientId: string; legacyTag: string } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'launcher.json'), 'utf8'));
 
 interface State {
   phase: 'idle' | 'busy' | 'playing';
+  activePack: string | null; // pack the current busy/playing operation belongs to
   label: string;
   done: number;
   total: number;
-  mcStatus: string;
-  updateStatus: string;
   error: string | null;
-  installedVersion: string | null;
   nick: string | null;
+  admin: string | null; // GitHub login of the signed-in admin
+  catalogOffline: boolean;
+  revision: number; // bumps when catalog/pack info changes so the UI refetches
 }
 
 let win: BrowserWindow | null = null;
@@ -34,103 +38,199 @@ let p: Paths;
 let settings: Settings;
 let pointerFile: string;
 let busy: AbortController | null = null;
-const state: State = { phase: 'idle', label: '', done: 0, total: 0, mcStatus: 'Comprobando…', updateStatus: 'Comprobando…', error: null, installedVersion: null, nick: null };
+let catalog: Catalog = emptyCatalog();
+const remote = new Map<string, Modpack | null>(); // last fetched manifest per pack id (null = unreachable)
+const state: State = { phase: 'idle', activePack: null, label: '', done: 0, total: 0, error: null, nick: null, admin: null, catalogOffline: false, revision: 0 };
 
 function push(patch: Partial<State> = {}): void {
   Object.assign(state, patch);
   win?.webContents.send('state', state);
 }
-
+const bump = () => push({ revision: state.revision + 1 });
 const progress = (label: string, done: number, total: number) => push({ label, done, total });
 
-/** Serializes long operations; PLAY stays disabled while one is running. */
-async function run<T>(name: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
+/** Serializes long operations; buttons stay disabled while one is running. */
+async function run<T>(name: string, packId: string | null, fn: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
   if (busy || state.phase !== 'idle') return;
   busy = new AbortController();
-  push({ phase: 'busy', error: null, label: name, done: 0, total: 0 });
+  push({ phase: 'busy', activePack: packId, error: null, label: name, done: 0, total: 0 });
   try {
     return await fn(busy.signal);
   } catch (e) {
     log.error('launcher', `${name} falló`, e);
-    push({
-      error: isAbort(e) ? null : friendly(e, 'modpack'), label: isAbort(e) ? 'Cancelado' : '',
-      mcStatus: state.mcStatus.endsWith('…') ? 'Pendiente' : state.mcStatus,
-      updateStatus: state.updateStatus.endsWith('…') ? 'No se pudo comprobar' : state.updateStatus,
-    });
+    push({ error: isAbort(e) ? null : friendly(e, 'modpack'), label: isAbort(e) ? 'Cancelado' : '' });
   } finally {
     busy = null;
-    if ((state.phase as State['phase']) === 'busy') push({ phase: 'idle' });
+    if ((state.phase as State['phase']) === 'busy') push({ phase: 'idle', activePack: null, ...(state.label === name || state.label.startsWith('Buscando') ? { label: '' } : {}) });
+    bump();
   }
 }
 
-/** Updates the modpack; if offline but something is installed, the player can still play. */
-async function syncOrOffline(signal: AbortSignal): Promise<Modpack> {
+// ---------- catalog ----------
+const entry = (id: string): CatalogEntry => {
+  const e = catalog.modpacks.find((m) => m.id === id);
+  if (!e) throw new Error('Ese modpack ya no está en el catálogo.');
+  return e;
+};
+const isInstalled = (id: string) => !!readInstalled(instanceDir(p.root, id));
+
+/** Players see published packs plus any pack they already installed (unpublishing never hides their worlds). */
+function playerEntries(): CatalogEntry[] {
+  return catalog.modpacks.filter((m) => m.published || state.admin || isInstalled(m.id));
+}
+
+async function refreshCatalog(): Promise<void> {
   try {
-    const { pack, changed } = await syncModpack(p, PACK, signal, progress);
-    push({ installedVersion: pack.version, updateStatus: changed ? `Actualizado a ${pack.version}` : 'Al día' });
+    // dev/test only: WATUSSI_DEV_CATALOG loads a local catalog file instead of GitHub
+    const devFile = !app.isPackaged && process.env.WATUSSI_DEV_CATALOG;
+    const r = devFile
+      ? { catalog: validateCatalog(JSON.parse(fs.readFileSync(devFile, 'utf8'))), offline: false }
+      : await fetchCatalog(CFG.repo, p.cache, state.admin ? readToken() : null);
+    catalog = r.catalog;
+    state.catalogOffline = r.offline;
+  } catch (e) {
+    log.warn('catalog', 'Catálogo no disponible', e);
+    state.catalogOffline = true;
+  }
+  const legacy = catalog.modpacks.find((m) => m.tag === CFG.legacyTag);
+  if (legacy && (await migrateLegacyInstance(p.root, legacy.id, legacy.tag))) log.info('launcher', `Instancia antigua movida a instances/${legacy.id}`);
+  // only manifests (small JSON): packs never installed are not downloaded
+  await Promise.all(playerEntries().map(async (m) => {
+    try { remote.set(m.id, await fetchRemote(packSource(CFG.repo, m))); }
+    catch { remote.set(m.id, null); }
+  }));
+  bump();
+}
+
+function cardFor(m: CatalogEntry) {
+  const dir = instanceDir(p.root, m.id);
+  const local = readInstalled(dir);
+  const r = remote.get(m.id) ?? null;
+  const pack = r ?? local;
+  return {
+    ...m,
+    version: pack?.version ?? null,
+    minecraft: pack?.minecraft ?? null,
+    forge: pack?.forge ?? null,
+    mods: pack ? pack.files.filter((f) => f.path.startsWith('mods/')).length : null,
+    installedVersion: local?.version ?? null,
+    available: !!r,
+    updateAvailable: !!(local && r && r.version !== local.version),
+    lastPlayed: readInstanceMeta(dir)?.lastPlayed ?? null,
+  };
+}
+
+// ---------- install / play ----------
+/** Updates one pack's instance; offline with something installed → play the local version. */
+async function syncPack(m: CatalogEntry, dir: string, signal: AbortSignal): Promise<Modpack> {
+  try {
+    const { pack } = await syncModpack(dir, packSource(CFG.repo, m), signal, progress);
+    remote.set(m.id, pack);
     return pack;
   } catch (e) {
-    const local = readInstalled(p.instance);
+    const local = readInstalled(dir);
     if (isAbort(e) || !local) throw e;
-    log.warn('updater', 'No se pudo comprobar actualizaciones; usando versión instalada', e);
-    push({ updateStatus: `Sin conexión: usando ${local.version}` });
+    log.warn('updater', `[${m.id}] sin conexión; usando versión instalada ${local.version}`, e);
     return local;
   }
 }
 
-async function prepareAll(signal: AbortSignal): Promise<{ javaExe: string; versionId: string }> {
-  const pack = await syncOrOffline(signal);
-  push({ mcStatus: 'Preparando…' });
+async function installPack(id: string, signal: AbortSignal) {
+  const m = entry(id);
+  const dir = await ensureInstance(p.root, m.id, m.tag);
+  const pack = await syncPack(m, dir, signal);
   const r = await prepareGame(p, pack, signal, progress);
-  push({ mcStatus: `Listo · Minecraft ${pack.minecraft} · Forge ${pack.forge}`, label: 'Listo para jugar', done: 1, total: 1 });
-  return r;
+  settings.lastPack = id; saveSettings(p.launcherConfig, settings);
+  push({ label: `${m.name} listo`, done: 1, total: 1 });
+  return { ...r, dir, m };
 }
 
-async function play(): Promise<void> {
+async function play(id: string): Promise<void> {
   if (!settings.nick) { push({ error: 'Inicia sesión con un nickname primero.' }); return; }
   const nick = settings.nick;
-  const r = await run('Preparando Minecraft', prepareAll);
+  const r = await run('Preparando Minecraft', id, (s) => installPack(id, s));
   if (!r) return;
   try {
     const ram = clampRam(settings.ramMb, totalRamMb()).mb;
-    const argv = gameArgv(p, r.versionId, nick, offlineUuid(nick), ram, app.getVersion());
-    push({ phase: 'playing', label: 'Minecraft en ejecución', mcStatus: 'Jugando' });
-    launchGame(r.javaExe, argv, p.instance, p.logs, (code) => {
+    const argv = gameArgv(p, r.dir, r.versionId, nick, offlineUuid(nick), ram, app.getVersion());
+    const meta = readInstanceMeta(r.dir);
+    if (meta) writeInstanceMeta(r.dir, { ...meta, lastPlayed: new Date().toISOString() });
+    push({ phase: 'playing', activePack: id, label: `Jugando ${r.m.name}` });
+    launchGame(r.javaExe, argv, r.dir, p.logs, (code) => {
+      if (state.phase !== 'playing') return; // exit already handled (error + exit can both fire)
       const crashed = code !== 0 && code !== null;
-      push({ phase: 'idle', label: '', mcStatus: crashed ? 'Minecraft se cerró con un error' : 'Listo', error: crashed ? `Minecraft se cerró inesperadamente (código ${code}). Revisa los logs.` : null });
+      push({ phase: 'idle', activePack: null, label: '', error: crashed ? `Minecraft se cerró inesperadamente (código ${code}). Revisa los logs.` : null });
+      bump();
       win?.restore();
     });
     win?.minimize();
   } catch (e) {
     log.error('launch', 'Error preparando el lanzamiento', e);
-    push({ phase: 'idle', error: friendly(e, 'launch') });
+    push({ phase: 'idle', activePack: null, error: friendly(e, 'launch') });
   }
 }
 
-async function repair(): Promise<void> {
-  await run('Reparando instalación', async (signal) => {
-    const pack = readInstalled(p.instance) ?? (await fetchRemote(PACK.repo, PACK.tag, signal));
+async function repair(id: string): Promise<void> {
+  await run('Reparando instalación', id, async (signal) => {
+    const m = entry(id);
+    const pack = readInstalled(instanceDir(p.root, id)) ?? (await fetchRemote(packSource(CFG.repo, m), signal));
     // force Forge re-install; libraries, assets and modpack files get re-hashed by the normal path
     fs.rmSync(versionJsonPath(p, forgeVersionId(pack.minecraft, pack.forge)), { force: true });
-    await prepareAll(signal);
+    await installPack(id, signal);
     push({ label: 'Instalación reparada' });
   });
 }
 
-// ---------- admin token (encrypted with Windows DPAPI via safeStorage) ----------
+// ---------- admin session (token encrypted with Windows DPAPI via safeStorage) ----------
 const tokenFile = () => path.join(p.launcherConfig, 'admin.token');
 function readToken(): string | null {
   try { return safeStorage.decryptString(fs.readFileSync(tokenFile())); } catch { return null; }
 }
-const gh = () => { const t = readToken(); if (!t) throw new Error('Modo administrador no activado.'); return new GitHub(t, PACK.repo); };
+function gh(): GitHub {
+  const t = readToken();
+  if (!t || !state.admin) throw new Error('Inicia sesión como administrador.');
+  return new GitHub(t, CFG.repo);
+}
+/** GitHub decides: only accounts with push access to the repo become admin. */
+async function acceptToken(token: string): Promise<string> {
+  const g = new GitHub(token, CFG.repo);
+  await g.checkAccess();
+  const login = await g.user();
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('El cifrado de Windows no está disponible.');
+  fs.writeFileSync(tokenFile(), safeStorage.encryptString(token));
+  log.info('admin', `Sesión de administrador: ${login}`);
+  push({ admin: login });
+  await refreshCatalog();
+  return login;
+}
+let deviceAbort: AbortController | null = null;
+
+/** Every admin call is re-authorized by GitHub server-side; on 401 the local session is dropped. */
+async function adminCall<T>(label: string, fn: (g: GitHub) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+  if (busy || state.phase !== 'idle') return { ok: false, error: 'Espera a que termine la operación en curso.' };
+  busy = new AbortController();
+  push({ phase: 'busy', activePack: null, label, done: 0, total: 0, error: null });
+  try {
+    const value = await fn(gh());
+    await refreshCatalog();
+    return { ok: true, value };
+  } catch (e: any) {
+    log.error('admin', `${label} falló`, e);
+    if (e?.status === 401) { fs.rmSync(tokenFile(), { force: true }); push({ admin: null }); }
+    if (e?.status === 409) return { ok: false, error: 'Otro administrador cambió el catálogo a la vez. Recarga y repite.' };
+    return { ok: false, error: friendly(e, 'admin') };
+  } finally { busy = null; push({ phase: 'idle', label: '' }); }
+}
 
 function registerIpc(): void {
   ipcMain.handle('state:get', () => state);
   ipcMain.handle('info', async () => ({
-    launcherVersion: app.getVersion(), packName: PACK.name, repo: PACK.repo, tag: PACK.tag, root: p.root,
+    launcherVersion: app.getVersion(), repo: CFG.repo, root: p.root,
     ramMb: settings.ramMb, totalRamMb: totalRamMb(), minRamMb: MIN_RAM_MB, maxRamMb: clampRam(1e9, totalRamMb()).mb,
-    java: await javaSummary(p), installed: readInstalled(p.instance), admin: !!readToken(),
+    java: await javaSummary(p), deviceFlow: !!CFG.githubClientId,
   }));
+  ipcMain.handle('catalog', () => ({ packs: playerEntries().map(cardFor), lastPack: settings.lastPack ?? null }));
+  ipcMain.handle('catalog:refresh', () => run('Actualizando catálogo', null, () => refreshCatalog()));
   ipcMain.handle('nick:validate', (_e, n: string) => validateNick(String(n)));
   ipcMain.handle('login', (_e, n: string) => {
     const err = validateNick(String(n));
@@ -140,23 +240,25 @@ function registerIpc(): void {
     return null;
   });
   ipcMain.handle('logout', () => { delete settings.nick; saveSettings(p.launcherConfig, settings); push({ nick: null }); });
-  ipcMain.handle('play', () => play());
-  ipcMain.handle('cancel', () => busy?.abort());
-  ipcMain.handle('repair', () => repair());
-  ipcMain.handle('check', () => run('Buscando actualizaciones', prepareAll));
+  ipcMain.handle('pack:install', (_e, id: string) => run('Instalando modpack', String(id), (s) => installPack(String(id), s)));
+  ipcMain.handle('pack:play', (_e, id: string) => play(String(id)));
+  ipcMain.handle('pack:repair', (_e, id: string) => repair(String(id)));
+  ipcMain.handle('pack:open', (_e, id: string) => shell.openPath(instanceDir(p.root, String(id))));
+  ipcMain.handle('pack:select', (_e, id: string) => { settings.lastPack = String(id); saveSettings(p.launcherConfig, settings); });
+  ipcMain.handle('cancel', () => { busy?.abort(); deviceAbort?.abort(); });
   ipcMain.handle('ram:set', (_e, mb: number) => {
     const r = clampRam(Number(mb), totalRamMb()); settings.ramMb = r.mb; saveSettings(p.launcherConfig, settings); return r;
   });
-  ipcMain.handle('open', (_e, which: 'launcher' | 'instance' | 'logs') => shell.openPath(which === 'instance' ? p.instance : which === 'logs' ? p.logs : p.root));
+  ipcMain.handle('open', (_e, which: 'launcher' | 'logs') => shell.openPath(which === 'logs' ? p.logs : p.root));
   ipcMain.handle('root:change', async () => {
-    if (busy || state.phase === 'playing') return 'Espera a que termine la operación en curso.';
+    if (busy || state.phase !== 'idle') return 'Espera a que termine la operación en curso.';
     const r = await dialog.showOpenDialog(win!, { title: 'Elige dónde guardar .watussi', properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     const next = path.join(r.filePaths[0], '.watussi');
     if (path.resolve(next) === path.resolve(p.root)) return null;
     if (path.resolve(next).startsWith(path.resolve(p.root) + path.sep)) return 'No puedes elegir una carpeta dentro de la actual.';
     if (fs.existsSync(next) && fs.readdirSync(next).length && !fs.existsSync(path.join(next, 'instances'))) return 'Esa carpeta .watussi ya existe y no es del launcher.';
-    busy = new AbortController(); // blocks play/repair/check during the copy
+    busy = new AbortController(); // blocks play/repair during the copy
     push({ phase: 'busy', label: 'Copiando datos a la nueva ubicación…', done: 0, total: 0 });
     try {
       if (!fs.existsSync(next)) await fs.promises.cp(p.root, next, { recursive: true, errorOnExist: false });
@@ -168,58 +270,81 @@ function registerIpc(): void {
   });
   ipcMain.handle('win', (_e, a: 'min' | 'close') => (a === 'min' ? win?.minimize() : win?.close()));
 
-  // admin
-  ipcMain.handle('admin:setToken', async (_e, t: string) => {
-    if (!safeStorage.isEncryptionAvailable()) return 'El cifrado de Windows no está disponible.';
-    try { await new GitHub(String(t).trim(), PACK.repo).checkAccess(); }
-    catch (e) { log.warn('admin', 'Token rechazado', e instanceof Error ? e.message.slice(0, 80) : e); return 'Token inválido o sin permiso de escritura en el repositorio.'; }
-    fs.writeFileSync(tokenFile(), safeStorage.encryptString(String(t).trim()));
-    return null;
+  // ----- admin auth -----
+  ipcMain.handle('admin:deviceStart', async () => {
+    if (!CFG.githubClientId) return { ok: false, error: 'Falta configurar el Client ID de GitHub. Usa un token mientras tanto.' };
+    try {
+      const dc = await startDeviceFlow(CFG.githubClientId);
+      deviceAbort?.abort();
+      const ac = (deviceAbort = new AbortController());
+      pollDeviceFlow(CFG.githubClientId, dc, ac.signal)
+        .then((t) => acceptToken(t))
+        .then((login) => win?.webContents.send('admin:result', { ok: true, login }))
+        .catch((e) => { if (!isAbort(e)) win?.webContents.send('admin:result', { ok: false, error: e?.status ? 'Tu cuenta de GitHub no tiene permiso de escritura en el repositorio.' : friendly(e, 'admin') }); });
+      return { ok: true, code: dc.user_code, url: dc.verification_uri };
+    } catch (e) { return { ok: false, error: friendly(e, 'admin') }; }
   });
-  ipcMain.handle('admin:clearToken', () => fs.rmSync(tokenFile(), { force: true }));
-  ipcMain.handle('admin:load', async () => {
-    const rel = await gh().getRelease(PACK.tag);
-    let current: Modpack | null = null;
-    try { current = await fetchRemote(PACK.repo, PACK.tag); } catch { /* first publish */ }
-    return { current, releaseExists: !!rel };
+  ipcMain.handle('admin:openVerify', () => shell.openExternal('https://github.com/login/device'));
+  ipcMain.handle('admin:token', async (_e, t: string) => {
+    try { return { ok: true, login: await acceptToken(String(t).trim()) }; }
+    catch (e) { log.warn('admin', 'Token rechazado', e instanceof Error ? e.message.slice(0, 80) : e); return { ok: false, error: 'Token inválido o sin permiso de escritura en el repositorio.' }; }
   });
+  ipcMain.handle('admin:logout', async () => {
+    deviceAbort?.abort();
+    fs.rmSync(tokenFile(), { force: true });
+    log.info('admin', `Sesión de administrador cerrada (${state.admin})`);
+    push({ admin: null });
+    await refreshCatalog();
+  });
+
+  // ----- admin catalog -----
+  ipcMain.handle('admin:catalog', async () => {
+    try { const { catalog: c } = await loadCatalog(gh()); return { ok: true, value: c.modpacks.map((m) => ({ ...m, remote: remote.get(m.id) ?? null })) }; }
+    catch (e) { return { ok: false, error: friendly(e, 'admin') }; }
+  });
+  ipcMain.handle('admin:create', (_e, input) => adminCall('Creando modpack', (g) => createPack(g, input)));
+  ipcMain.handle('admin:update', (_e, id: string, patch) => adminCall('Guardando cambios', (g) => updatePack(g, String(id), patch)));
+  ipcMain.handle('admin:cover', async (_e, id: string) => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Imagen de portada', properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+    return adminCall('Subiendo portada', (g) => setCover(g, CFG.repo, String(id), r.filePaths[0]));
+  });
+  ipcMain.handle('admin:publishState', (_e, id: string, published: boolean) => adminCall(published ? 'Validando y publicando' : 'Despublicando', (g) => setPublished(g, CFG.repo, String(id), !!published)));
+  ipcMain.handle('admin:delete', (_e, id: string, confirmId: string) => {
+    if (id !== confirmId) return { ok: false, error: 'El ID de confirmación no coincide.' };
+    return adminCall('Eliminando modpack', (g) => deletePack(g, String(id)));
+  });
+
+  // ----- admin files per pack -----
   ipcMain.handle('admin:pick', async (_e, folder: string) => {
     const r = await dialog.showOpenDialog(win!, { title: `Archivos para ${folder}/`, properties: ['openFile', 'multiSelections'] });
     return r.canceled ? [] : r.filePaths;
   });
-  const plan = async (adds: AddFile[], removes: string[], meta: { minecraft: string; forge: string }) => {
-    let current: Modpack | null = null;
-    try { current = await fetchRemote(PACK.repo, PACK.tag); } catch { /* first publish */ }
-    return buildPublish(current, adds, removes, { ...meta, name: PACK.name });
-  };
-  ipcMain.handle('admin:preview', async (_e, adds: AddFile[], removes: string[], meta) => {
-    try { const pl = await plan(adds, removes, meta); return { ok: true, version: pl.next.version, added: pl.added, replaced: pl.replaced, removed: pl.removed }; }
+  const currentManifest = async (id: string) => { try { return await fetchRemote(packSource(CFG.repo, entry(id))); } catch { return null; } };
+  ipcMain.handle('admin:files', async (_e, id: string) => ({ current: await currentManifest(String(id)) }));
+  ipcMain.handle('admin:preview', async (_e, id: string, adds: AddFile[], removes: string[], meta: PackMeta) => {
+    try { const pl = await buildPublish(await currentManifest(id), adds, removes, { ...meta, name: entry(id).name }); return { ok: true, version: pl.next.version, added: pl.added, replaced: pl.replaced, removed: pl.removed }; }
     catch (e) { return { ok: false, error: friendly(e, 'admin') }; }
   });
-  ipcMain.handle('admin:publish', async (_e, adds: AddFile[], removes: string[], meta) => {
-    if (busy) return 'Espera a que termine la operación en curso.';
-    busy = new AbortController();
-    push({ phase: 'busy', label: 'Publicando modpack', error: null });
-    try {
-      const pl = await plan(adds, removes, meta);
-      await publish(gh(), PACK.tag, pl, progress);
-      return null;
-    } catch (e) {
-      log.error('admin', 'Publicación fallida', e);
-      return friendly(e, 'admin');
-    } finally { busy = null; push({ phase: 'idle' }); }
-  });
+  ipcMain.handle('admin:publishFiles', (_e, id: string, adds: AddFile[], removes: string[], meta: PackMeta) => adminCall('Publicando archivos', async (g) => {
+    const m = entry(id);
+    if (m.manifest_url) throw new Error('Este modpack usa un manifiesto externo; sus archivos se gestionan en ese servidor.');
+    if (meta.version && !/^\d+\.\d+\.\d+$/.test(meta.version.trim())) throw new Error('La versión debe tener formato 1.2.3');
+    const pl = await buildPublish(await currentManifest(id), adds, removes, { ...meta, name: m.name });
+    await publish(g, m.tag, pl, progress);
+    return pl.next.version;
+  }));
 }
 
 function createWindow(): void {
   win = new BrowserWindow({
-    width: 1080, height: 680, minWidth: 900, minHeight: 600, frame: false, show: false,
+    width: 1180, height: 720, minWidth: 960, minHeight: 620, frame: false, show: false,
     backgroundColor: '#0b0d12', title: 'Watussi Launcher',
     icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'logo-512.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenu(null);
-  win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.once('ready-to-show', () => win!.show());
   win.webContents.on('console-message', (_e, level, message) => { if (level >= 2) log.warn('ui', message); });
@@ -240,16 +365,29 @@ else {
     log.info('launcher', `Watussi Launcher ${app.getVersion()} · datos en ${root}`);
     settings = loadSettings(p.launcherConfig);
     state.nick = settings.nick ?? null;
-    state.installedVersion = readInstalled(p.instance)?.version ?? null;
     registerIpc();
     createWindow();
-    win!.webContents.once('did-finish-load', () => { void run('Comprobando actualizaciones', prepareAll); });
+    win!.webContents.once('did-finish-load', async () => {
+      const t = readToken();
+      if (t) {
+        try { push({ admin: await new GitHub(t, CFG.repo).user() }); }
+        catch (e: any) { if (e?.status === 401) fs.rmSync(tokenFile(), { force: true }); }
+      }
+      await run('Cargando catálogo', null, () => refreshCatalog());
+    });
     if (!app.isPackaged && process.env.WATUSSI_SHOT) {
       // dev only: screenshot after the intro so UI can be checked headlessly
-      setTimeout(async () => fs.writeFileSync(process.env.WATUSSI_SHOT!, (await win!.webContents.capturePage()).toPNG()), Number(process.env.WATUSSI_SHOT_MS ?? 3500));
+      setTimeout(async () => {
+        const click = process.env.WATUSSI_SHOT_CLICK; // comma-separated element ids to click first
+        for (const id of click ? click.split(',') : []) {
+          await win!.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)})?.click()`);
+          await new Promise((r) => setTimeout(r, 700));
+        }
+        fs.writeFileSync(process.env.WATUSSI_SHOT!, (await win!.webContents.capturePage()).toPNG());
+      }, Number(process.env.WATUSSI_SHOT_MS ?? 3500));
     }
     if (app.isPackaged) {
-      autoUpdater.allowPrerelease = false; // the modpack lives in a pre-release; launcher versions are v* releases
+      autoUpdater.allowPrerelease = false; // modpacks live in pre-releases; launcher versions are v* releases
       autoUpdater.on('error', (e) => log.warn('selfupdate', 'Autoactualización del launcher falló', e));
       autoUpdater.checkForUpdatesAndNotify().catch(() => { /* logged above */ });
     }

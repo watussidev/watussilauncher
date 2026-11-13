@@ -1,45 +1,58 @@
-# Publicar una nueva versión del modpack
+# Administrar modpacks
 
-Todo se hace desde el propio launcher. No hace falta subir nada a mano a GitHub.
+Todo se hace desde el propio launcher. Cada modpack es un **release de GitHub con su propio tag** en `watussidev/watussilauncher`. El catálogo que ven los jugadores es el archivo `catalog/catalog.json` del repositorio.
 
-## 1. Activar el modo administrador (una vez por PC)
+## 0. Preparación (una sola vez, antes de distribuir el launcher)
 
-1. En GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Repository access: **Only select repositories → watussilauncher**.
-3. Permissions → Repository permissions → **Contents: Read and write**.
-4. Copia el token (`github_pat_…`).
-5. En el launcher: **Ajustes → Modo administrador**, pega el token y pulsa **Activar**.
-   El launcher comprueba que tenga permiso de escritura y lo guarda cifrado solo en ese PC.
+Crea una OAuth App para que el botón **ADMINISTRADOR** permita iniciar sesión con GitHub:
 
-Aparece un icono nuevo en la barra lateral: **Publicar modpack**.
+1. Ve a GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**.
+2. Rellena los campos:
+   - **Application name**: `Watussi Launcher`
+   - **Homepage URL**: `https://github.com/watussidev/watussilauncher`
+   - **Authorization callback URL**: la misma URL (no se usa)
+3. Crea la app y, en su página, marca **Enable Device Flow** y guarda.
+4. Copia el **Client ID** (no es secreto) en `config/launcher.json`, en el campo `"githubClientId"`, y genera de nuevo el instalador (`npm run dist`).
 
-## 2. Preparar los cambios
+Mientras no hagas esto, la ventana de administrador permite entrar pegando un **token fine-grained**. El token necesita *Contents: Read and write* sobre el repo. Se crea en Settings → Developer settings → Fine-grained tokens.
 
-- **Añadir / actualizar**: elige la carpeta destino (`mods`, `config`, …) y pulsa **Elegir archivos…** o arrastra los archivos. Si ya existe un archivo con la misma ruta, se reemplaza.
-- **Quitar**: pulsa **Eliminar** junto al archivo. Los jugadores lo perderán en su próxima actualización.
-- **Versiones de Minecraft / Forge**: edítalas arriba si cambian (Forge debe existir para esa versión de Minecraft).
+## 1. Iniciar sesión
 
-El resumen muestra la nueva versión (se sube automáticamente: `1.0.3 → 1.0.4`) y cuántos archivos se añaden, reemplazan y eliminan.
+Pulsa **ADMINISTRADOR**, luego **INICIAR SESIÓN CON GITHUB**, y escribe en github.com el código que aparece.
 
-## 3. Publicar
+- Solo entran las cuentas con permiso de escritura en el repositorio. Lo comprueba GitHub en cada operación, no el launcher.
+- El acceso se guarda cifrado con Windows, solo en ese PC.
+- **CERRAR SESIÓN** está dentro del panel.
 
-Pulsa **Publicar** y confirma. El launcher:
+## 2. Crear un modpack
 
-1. Crea el release `Deadlock` como pre-release si no existe.
-2. Sube los archivos nuevos con nombres únicos por contenido (`<hash>-mods__nombre.jar`), así nunca pisa archivos que un jugador podría estar descargando.
-3. Sube `modpack.json` **al final**: hasta ese momento los jugadores siguen viendo la versión anterior completa.
-4. Borra del release los archivos que ya no usa ninguna versión.
+Pulsa **Crear modpack** y rellena el nombre, el ID (por ejemplo `watussi-smp`), el **tag** del release (por ejemplo `Deadlock`) y la descripción.
 
-Los jugadores reciben la actualización la próxima vez que abren el launcher (o con **Buscar actualizaciones**).
+- El launcher crea el release como pre-release y añade el modpack al catálogo como **borrador**. Los jugadores no lo ven todavía.
+- Si el tag ya existe en GitHub (como `Deadlock`), se reutiliza con sus archivos.
+
+## 3. Configurarlo
+
+- **Portada**: pulsa *Cambiar portada…* y elige un PNG, JPG o WEBP de hasta 5 MB. Se sube al release y aparece en las tarjetas.
+- **Nombre, descripción y URL del manifiesto**: edítalos y pulsa *Guardar datos*. La URL del manifiesto es opcional; si la dejas vacía, se usa el release del tag.
+- **Archivos y versiones**:
+  - Elige la versión del modpack (vacío = +1 automático), Minecraft, Forge y Java (vacío = automático según Minecraft).
+  - Añade o quita archivos de `mods`, `config`, etc.
+  - Pulsa **Publicar archivos**. Es el mismo sistema seguro de siempre: `modpack.json` se publica al final.
+
+## 4. Publicar, despublicar y eliminar
+
+- **PUBLICAR**: antes de hacerlo visible para todos, el launcher comprueba que `modpack.json` sea accesible y válido, que la versión de Minecraft exista y que exista Forge para esa versión.
+- **Despublicar**: los jugadores dejan de ver el modpack en el catálogo. Quien ya lo tenga instalado lo conserva con sus mundos y puede seguir jugando su versión.
+- **Eliminar**: hay que escribir el ID para confirmar. Quita el modpack del catálogo y borra su release y su tag en GitHub. Las carpetas de los jugadores no se tocan.
+
+## Auditoría
+
+Cada cambio del catálogo es un commit en el repositorio, con tu usuario y la fecha (`admin: publicar watussi-smp`, etc.). Puedes verlo en GitHub → *Commits* → `catalog/catalog.json`.
 
 ## Reglas
 
-- No borres ni edites `modpack.json` a mano en GitHub.
-- El release `Deadlock` debe seguir siendo **pre-release**.
-- Carpetas permitidas: `mods`, `config`, `defaultconfigs`, `resourcepacks`, `shaderpacks`, `kubejs`. Lo demás (mundos, `options.txt`) no se distribuye para no pisar archivos personales.
-- Los configs del modpack sobrescriben los del jugador cuando cambian.
-- Nombres de archivo: letras, números y `. _ - +`; otros caracteres se convierten en `.`.
-
-## Formato de `modpack.json`
-
-Ver [modpack.example.json](modpack.example.json). Lo genera el launcher; no hace falta escribirlo.
+- No edites `modpack.json` ni `catalog/catalog.json` a mano, salvo que sepas lo que haces. Se validan, y un error deja el catálogo sin cargar.
+- Los releases de modpacks deben seguir siendo **pre-release**. Las versiones del launcher van en releases normales `v*`.
+- Carpetas permitidas: `mods`, `config`, `defaultconfigs`, `resourcepacks`, `shaderpacks`, `kubejs`.
+- Formatos de ejemplo: [catalog.example.json](catalog.example.json) y [modpack.example.json](modpack.example.json).

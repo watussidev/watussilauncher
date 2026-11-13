@@ -1,7 +1,7 @@
 {
   "name": "watussi-launcher",
   "productName": "Watussi Launcher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Launcher de Minecraft para el modpack Watussi",
   "main": "out/main/index.js",
   "author": "Watussi",

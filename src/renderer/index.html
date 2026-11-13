@@ -2,12 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://user-images.githubusercontent.com https://release-assets.githubusercontent.com; style-src 'self'; script-src 'self'" />
   <title>Watussi Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="glow"></div>
+  <div class="hero-bg" id="hero-bg"></div>
 
   <header class="titlebar">
     <span class="tb-title">Watussi Launcher</span>
@@ -17,12 +18,9 @@
     </div>
   </header>
 
-  <!-- Splash: only at app start -->
-  <section id="splash" class="splash">
-    <img src="../../assets/logos/logo-512.png" alt="Watussi" />
-  </section>
+  <section id="splash" class="splash"><img src="../../assets/logos/logo-512.png" alt="Watussi" /></section>
 
-  <!-- Login -->
+  <!-- Login (nickname) -->
   <section id="login" class="view hidden">
     <div class="card login-card enter">
       <img class="login-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
@@ -36,48 +34,59 @@
     </div>
   </section>
 
-  <!-- Home -->
   <section id="home" class="view hidden">
     <aside class="side enter">
       <img class="side-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
       <nav>
-        <button class="nav active" data-go="home" title="Inicio">&#xE80F;</button>
+        <button class="nav active" data-go="catalog" title="Modpacks">&#xE80F;</button>
         <button class="nav" data-go="settings" title="Ajustes">&#xE713;</button>
-        <button class="nav hidden" id="nav-admin" data-go="admin" title="Administrador">&#xE7EF;</button>
+        <button class="nav hidden" id="nav-admin" data-go="admin" title="Admin Panel">&#xE7EF;</button>
       </nav>
+      <button class="admin-btn" id="admin-open">ADMINISTRADOR</button>
     </aside>
 
     <main class="main">
-      <div id="page-home" class="page">
-        <div class="hero enter">
-          <p class="eyebrow">Modpack</p>
-          <h1 id="pack-name">Watussi</h1>
-          <p class="muted">Versión instalada: <b id="pack-version">—</b></p>
+      <!-- Catalog -->
+      <div id="page-catalog" class="page">
+        <div class="page-head enter">
+          <div><p class="eyebrow">Watussi</p><h1>Modpacks</h1></div>
+          <div class="row"><span class="small muted" id="cat-note"></span><button class="btn ghost" id="cat-refresh">Actualizar</button></div>
         </div>
+        <div class="cards" id="cards"></div>
+        <div class="empty hidden" id="cat-empty">Todavía no hay modpacks publicados.</div>
+      </div>
 
-        <div class="stats enter">
-          <div class="stat"><span>Jugador</span><b id="s-nick">—</b></div>
-          <div class="stat"><span>Minecraft</span><b id="s-mc">—</b></div>
-          <div class="stat"><span>Actualizaciones</span><b id="s-upd">—</b></div>
+      <!-- Detail -->
+      <div id="page-detail" class="page hidden">
+        <button class="back" id="detail-back">&#xE72B;&nbsp; Modpacks</button>
+        <div class="detail">
+          <p class="eyebrow" id="d-state"></p>
+          <h1 id="d-name"></h1>
+          <p class="d-desc" id="d-desc"></p>
+          <div class="chips" id="d-chips"></div>
+          <div class="row">
+            <button class="btn ghost" id="d-open">Abrir carpeta</button>
+            <button class="btn ghost" id="d-repair">Reparar</button>
+          </div>
         </div>
-
-        <div class="bottom enter">
+        <div class="bottom">
           <div class="progress-wrap">
             <div class="progress-label"><span id="p-label">&nbsp;</span><span id="p-pct"></span></div>
             <div class="bar"><div id="p-bar"></div></div>
             <div id="error" class="err" role="alert"></div>
           </div>
           <button id="cancel" class="btn ghost hidden">Cancelar</button>
-          <button id="play" class="btn play" disabled>JUGAR</button>
+          <button id="d-action" class="btn play">JUGAR</button>
         </div>
       </div>
 
+      <!-- Settings -->
       <div id="page-settings" class="page hidden">
         <h2>Ajustes</h2>
         <div class="grid">
           <div class="card">
             <h3>Memoria RAM</h3>
-            <div class="ram"><input type="range" id="ram" step="512" /><b id="ram-val"></b></div>
+            <div class="ram"><input type="range" id="ram" step="512" aria-label="RAM" /><b id="ram-val"></b></div>
             <p class="muted small" id="ram-hint"></p>
           </div>
           <div class="card">
@@ -91,31 +100,12 @@
             <div class="row">
               <button class="btn ghost" id="change-root">Cambiar ubicación</button>
               <button class="btn ghost" data-open="launcher">Abrir carpeta</button>
-              <button class="btn ghost" data-open="instance">Abrir instancia</button>
               <button class="btn ghost" data-open="logs">Ver logs</button>
             </div>
           </div>
           <div class="card">
-            <h3>Instalación</h3>
-            <p>Modpack: <b id="set-pack"></b></p>
+            <h3>Java</h3>
             <p class="small muted" id="set-java"></p>
-            <div class="row">
-              <button class="btn ghost" id="check">Buscar actualizaciones</button>
-              <button class="btn ghost" id="repair">Reparar instalación</button>
-            </div>
-          </div>
-          <div class="card">
-            <h3>Modo administrador</h3>
-            <p class="small muted">Pega un token de GitHub (fine-grained, <i>Contents: write</i> en el repositorio). Se guarda cifrado solo en este PC.</p>
-            <div class="row" id="admin-off">
-              <input id="token" type="password" placeholder="github_pat_…" aria-label="Token de GitHub" />
-              <button class="btn ghost" id="token-save">Activar</button>
-            </div>
-            <div class="row hidden" id="admin-on">
-              <span class="ok">Activado</span>
-              <button class="btn ghost" id="token-clear">Desactivar</button>
-            </div>
-            <div class="err" id="token-err"></div>
           </div>
           <div class="card">
             <h3>Acerca de</h3>
@@ -124,30 +114,89 @@
         </div>
       </div>
 
+      <!-- Admin panel -->
       <div id="page-admin" class="page hidden">
-        <h2>Publicar modpack</h2>
-        <p class="muted small">Release <b id="adm-tag"></b> · versión publicada <b id="adm-ver">—</b></p>
-        <div class="row">
-          <label>Minecraft <input id="adm-mc" class="short" /></label>
-          <label>Forge <input id="adm-forge" class="short" /></label>
-          <label>Añadir a
-            <select id="adm-folder">
-              <option>mods</option><option>config</option><option>defaultconfigs</option>
-              <option>resourcepacks</option><option>shaderpacks</option><option>kubejs</option>
-            </select>
-          </label>
-          <button class="btn ghost" id="adm-add">Elegir archivos…</button>
-          <button class="btn ghost" id="adm-reload">Recargar</button>
+        <div class="page-head">
+          <div><p class="eyebrow">Admin Panel</p><h1>Modpacks</h1><p class="small muted">Sesión: <b id="adm-user"></b> · cada cambio queda registrado como commit en GitHub</p></div>
+          <div class="row"><button class="btn primary" id="adm-new">Crear modpack</button><button class="btn ghost" id="adm-logout">CERRAR SESIÓN</button></div>
         </div>
-        <div id="adm-drop" class="drop">Arrastra aquí archivos para la carpeta seleccionada</div>
-        <div class="list" id="adm-list"></div>
-        <div class="bottom">
-          <div class="progress-wrap"><div id="adm-summary" class="small"></div><div id="adm-err" class="err"></div></div>
-          <button class="btn play" id="adm-publish" disabled>Publicar</button>
+        <div class="err" id="adm-err"></div>
+        <div class="adm-layout">
+          <div class="adm-list" id="adm-list"></div>
+          <div class="adm-edit card hidden" id="adm-edit">
+            <div class="adm-cover" id="e-cover"><span>Sin portada</span></div>
+            <div class="row"><button class="btn ghost" id="e-cover-btn">Cambiar portada…</button><span class="tag" id="e-status"></span></div>
+            <div class="form">
+              <label>Nombre<input id="e-name" maxlength="60" /></label>
+              <label>Descripción<textarea id="e-desc" maxlength="400" rows="2"></textarea></label>
+              <label>URL del manifiesto (opcional, https)<input id="e-murl" placeholder="por defecto: release del tag" /></label>
+              <p class="small muted">ID <b id="e-id"></b> · tag <b id="e-tag"></b></p>
+              <div class="row"><button class="btn ghost" id="e-save">Guardar datos</button><button class="btn ghost" id="e-publish"></button><button class="btn danger" id="e-delete">Eliminar</button></div>
+            </div>
+            <h3 class="sep">Archivos y versiones</h3>
+            <div class="row">
+              <label class="inline">Versión <input id="f-ver" class="short" placeholder="auto" /></label>
+              <label class="inline">Minecraft <input id="f-mc" class="short" /></label>
+              <label class="inline">Forge <input id="f-forge" class="short" /></label>
+              <label class="inline">Java <input id="f-java" class="short" placeholder="auto" /></label>
+            </div>
+            <div class="row">
+              <label class="inline">Añadir a
+                <select id="f-folder"><option>mods</option><option>config</option><option>defaultconfigs</option><option>resourcepacks</option><option>shaderpacks</option><option>kubejs</option></select>
+              </label>
+              <button class="btn ghost" id="f-add">Elegir archivos…</button>
+            </div>
+            <div id="f-drop" class="drop">Arrastra aquí archivos para la carpeta seleccionada</div>
+            <div class="list" id="f-list"></div>
+            <div class="row"><span id="f-summary" class="small"></span><button class="btn primary" id="f-publish" disabled>Publicar archivos</button></div>
+          </div>
         </div>
       </div>
     </main>
   </section>
+
+  <!-- Admin login modal -->
+  <div class="modal hidden" id="m-login" role="dialog" aria-modal="true" aria-labelledby="ml-title">
+    <div class="modal-card">
+      <h2 id="ml-title">Acceso de administrador</h2>
+      <p class="small muted">Inicia sesión con tu cuenta de GitHub. Solo las cuentas con permiso de escritura en el repositorio pueden administrar.</p>
+      <div id="ml-device">
+        <button class="btn primary wide" id="ml-start">INICIAR SESIÓN CON GITHUB</button>
+        <div class="code hidden" id="ml-code-box">
+          <p class="small muted">Introduce este código en GitHub:</p>
+          <div class="code-val" id="ml-code"></div>
+          <button class="btn ghost wide" id="ml-verify">Abrir github.com/login/device</button>
+          <p class="small muted">Esperando aprobación…</p>
+        </div>
+      </div>
+      <details class="small">
+        <summary>Usar un token de acceso</summary>
+        <div class="row">
+          <input id="ml-token" type="password" placeholder="github_pat_…" aria-label="Token de GitHub" />
+          <button class="btn ghost" id="ml-eye" type="button" title="Mostrar u ocultar">&#xE7B3;</button>
+          <button class="btn ghost" id="ml-token-go">INICIAR SESIÓN</button>
+        </div>
+      </details>
+      <div class="err" id="ml-err" role="alert"></div>
+      <button class="btn ghost wide" id="ml-close">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Create modal -->
+  <div class="modal hidden" id="m-create" role="dialog" aria-modal="true" aria-labelledby="mc-title">
+    <form class="modal-card" id="mc-form">
+      <h2 id="mc-title">Crear modpack</h2>
+      <div class="form">
+        <label>Nombre<input id="c-name" maxlength="60" required /></label>
+        <label>ID único (minúsculas, números, guiones)<input id="c-id" maxlength="32" required /></label>
+        <label>Tag de GitHub (release)<input id="c-tag" maxlength="64" required /></label>
+        <label>Descripción<textarea id="c-desc" maxlength="400" rows="2"></textarea></label>
+      </div>
+      <p class="small muted">Se crea como <b>borrador</b>: los jugadores no lo verán hasta que pulses Publicar.</p>
+      <div class="err" id="c-err"></div>
+      <div class="row"><button class="btn primary" type="submit">Crear</button><button class="btn ghost" type="button" id="c-cancel">Cancelar</button></div>
+    </form>
+  </div>
 
   <script src="app.js"></script>
 </body>

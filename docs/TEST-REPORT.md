@@ -26,3 +26,22 @@ Todas las pruebas se ejecutaron de verdad en esta máquina. "Real" significa des
 ## Pendiente de probar contra GitHub real
 
 Los escenarios 7 a 10 se probaron con un servidor local y no contra el release `Deadlock` real. El panel admin tampoco ha publicado nada todavía. Ambas cosas necesitan un token de GitHub con permiso de escritura en el repositorio, y publicar en un repositorio público requiere el visto bueno del dueño.
+
+# Multi-modpack (v1.1.0)
+
+| Escenario | Cómo | Resultado |
+|-----------|------|-----------|
+| Dos modpacks con distinto Minecraft | `tests/multi.int.test.ts`: Watussi SMP (1.20.1, Forge 47.4.18) y Apocalypse (1.19.2, Forge 43.4.0), cada uno en su instancia | ✅ Real: los dos arrancan ("Forge mod loading…" con su versión) y cada uno usa su propio `--gameDir` |
+| Actualizar un modpack no toca otro | Se actualiza SMP 1.0.0 → 1.0.1 (1 config cambiada y 1 nueva) | ✅ El hash del árbol de Apocalypse no cambia y su mundo `saves/mundo-apoc.dat` sigue intacto |
+| Migración desde v1.0 | Al abrir con un catálogo cuyo tag es `Deadlock` | ✅ `instances/Watussi` pasa a `instances/watussi-smp` sin perder archivos |
+| Catálogo | `tests/catalog.test.ts` | ✅ Valida IDs, tags, imágenes solo de GitHub por https, duplicados; los borradores no se muestran a los jugadores |
+| Operaciones de administrador | `tests/catalogAdmin.test.ts` con un GitHub simulado en memoria | ✅ Crear borrador, rechazar duplicados, editar, cambiar portada (borra la anterior), publicar bloqueado si el manifiesto no es accesible, despublicar y eliminar (release y tag) |
+| Orden seguro de publicación | `tests/publish-order.test.ts` | ✅ Si falla la subida, el `modpack.json` anterior sigue publicado |
+| UI | Capturas reales de la app: catálogo, detalle y ventana de ADMINISTRADOR | ✅ |
+
+**Suite:** 62 pruebas superadas; las 2 de red real se activan con `RUN_NET=1` y también se ejecutaron (✅).
+
+**Sin probar contra GitHub real:**
+- El login de administrador (Device Flow), porque necesita el Client ID de tu OAuth App.
+- Las escrituras reales en el repositorio: crear, publicar, subir portada y eliminar. Necesitan tu cuenta.
+- La vista del Admin Panel con sesión iniciada, que solo se ve tras iniciar sesión.

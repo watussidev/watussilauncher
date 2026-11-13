@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-export interface Settings { nick?: string; ramMb: number; }
+export interface Settings { nick?: string; ramMb: number; lastPack?: string; }
 
 const DEFAULTS: Settings = { ramMb: 4096 };
 
