@@ -56,6 +56,22 @@ export async function ensureInstance(root: string, id: string, tag: string): Pro
   return dir;
 }
 
+/** Installed instances found on disk, so players can still play when the catalog is unreachable or the pack was removed from it. */
+export function localInstances(root: string): { id: string; tag: string; name: string }[] {
+  const out: { id: string; tag: string; name: string }[] = [];
+  let dirs: string[] = [];
+  try { dirs = fs.readdirSync(path.join(root, 'instances')); } catch { return out; }
+  for (const id of dirs) {
+    if (!ID_RE.test(id)) continue;
+    const dir = path.join(root, 'instances', id);
+    const meta = readInstanceMeta(dir);
+    let name: unknown;
+    try { name = JSON.parse(fs.readFileSync(path.join(dir, '.watussi-modpack.json'), 'utf8')).modpack; } catch { continue; }
+    if (meta?.tag) out.push({ id, tag: meta.tag, name: typeof name === 'string' && name.trim() ? name.slice(0, 60) : id });
+  }
+  return out;
+}
+
 /** v1.0 kept the single modpack in instances/Watussi; move it under its catalog id without touching contents. */
 export async function migrateLegacyInstance(root: string, id: string, tag: string): Promise<boolean> {
   const legacy = path.join(root, 'instances', LEGACY_INSTANCE);

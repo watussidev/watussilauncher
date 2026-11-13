@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } from 'electro
 import fs from 'fs';
 import path from 'path';
 import { autoUpdater } from 'electron-updater';
-import { P, Paths, ensureTree, resolveRoot, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta } from './paths';
+import { P, Paths, ensureTree, resolveRoot, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta, localInstances } from './paths';
 import { initLog, log } from './log';
 import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
@@ -67,8 +67,15 @@ async function run<T>(name: string, packId: string | null, fn: (signal: AbortSig
 }
 
 // ---------- catalog ----------
+/** Catalog entries plus installed instances the catalog doesn't list (offline, or pack removed): those stay playable. */
+function allEntries(): CatalogEntry[] {
+  const ids = new Set(catalog.modpacks.map((m) => m.id));
+  const orphans: CatalogEntry[] = localInstances(p.root).filter((l) => !ids.has(l.id))
+    .map((l) => ({ id: l.id, name: l.name, description: '', tag: l.tag, image: '', published: false }));
+  return [...catalog.modpacks, ...orphans];
+}
 const entry = (id: string): CatalogEntry => {
-  const e = catalog.modpacks.find((m) => m.id === id);
+  const e = allEntries().find((m) => m.id === id);
   if (!e) throw new Error('Ese modpack ya no está en el catálogo.');
   return e;
 };
@@ -76,7 +83,7 @@ const isInstalled = (id: string) => !!readInstalled(instanceDir(p.root, id));
 
 /** Players see published packs plus any pack they already installed (unpublishing never hides their worlds). */
 function playerEntries(): CatalogEntry[] {
-  return catalog.modpacks.filter((m) => m.published || state.admin || isInstalled(m.id));
+  return allEntries().filter((m) => m.published || state.admin || isInstalled(m.id));
 }
 
 async function refreshCatalog(): Promise<void> {
@@ -93,7 +100,9 @@ async function refreshCatalog(): Promise<void> {
     state.catalogOffline = true;
   }
   const legacy = catalog.modpacks.find((m) => m.tag === CFG.legacyTag);
-  if (legacy && (await migrateLegacyInstance(p.root, legacy.id, legacy.tag))) log.info('launcher', `Instancia antigua movida a instances/${legacy.id}`);
+  try {
+    if (legacy && (await migrateLegacyInstance(p.root, legacy.id, legacy.tag))) log.info('launcher', `Instancia antigua movida a instances/${legacy.id}`);
+  } catch (e) { log.warn('launcher', 'No se pudo mover instances/Watussi (¿archivo bloqueado?); se reintentará', e); }
   // only manifests (small JSON): packs never installed are not downloaded
   await Promise.all(playerEntries().map(async (m) => {
     try { remote.set(m.id, await fetchRemote(packSource(CFG.repo, m))); }
@@ -117,6 +126,7 @@ function cardFor(m: CatalogEntry) {
     available: !!r,
     updateAvailable: !!(local && r && r.version !== local.version),
     lastPlayed: readInstanceMeta(dir)?.lastPlayed ?? null,
+    inCatalog: catalog.modpacks.some((c) => c.id === m.id),
   };
 }
 
@@ -286,6 +296,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('admin:openVerify', () => shell.openExternal('https://github.com/login/device'));
   ipcMain.handle('admin:token', async (_e, t: string) => {
+    deviceAbort?.abort(); // one login path at a time
     try { return { ok: true, login: await acceptToken(String(t).trim()) }; }
     catch (e) { log.warn('admin', 'Token rechazado', e instanceof Error ? e.message.slice(0, 80) : e); return { ok: false, error: 'Token inválido o sin permiso de escritura en el repositorio.' }; }
   });

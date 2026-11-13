@@ -65,7 +65,8 @@ async function loadCatalog() {
     const body = el('div', 'body');
     body.append(el('h3', null, p.name), el('p', 'desc', p.description || ''));
     const chips = el('div', 'chips');
-    if (!p.published) chips.append(el('span', 'chip draft', 'Borrador'));
+    if (!p.inCatalog) chips.append(el('span', 'chip', 'Guardado en este PC'));
+    else if (!p.published) chips.append(el('span', 'chip draft', 'Borrador'));
     if (p.version) chips.append(el('span', 'chip', `v${p.version}`));
     if (p.minecraft) chips.append(el('span', 'chip', `MC ${p.minecraft}`));
     if (p.forge) chips.append(el('span', 'chip', `Forge ${p.forge}`));
@@ -101,7 +102,7 @@ function fillDetail() {
   const p = current;
   $('d-name').textContent = p.name;
   $('d-desc').textContent = p.description || '';
-  $('d-state').textContent = p.published ? 'Modpack' : 'Borrador (solo administrador)';
+  $('d-state').textContent = !p.inCatalog ? 'Guardado en este PC' : p.published ? 'Modpack' : 'Borrador (solo administrador)';
   const chips = $('d-chips'); chips.textContent = '';
   const s = statusOf(p);
   chips.append(el('span', 'chip ' + s.cls, p.installedVersion ? `${s.text} · v${p.installedVersion}` : s.text));

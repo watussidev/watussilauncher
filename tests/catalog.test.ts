@@ -58,3 +58,15 @@ describe('instancias', () => {
     expect(await migrateLegacyInstance(r, 'watussi-smp', 'Deadlock')).toBe(false);
   });
 });
+
+import { localInstances } from '../src/main/paths';
+describe('localInstances', () => {
+  it('lista instancias instaladas aunque no haya catálogo; ignora carpetas sin instalar o con id inválido', async () => {
+    const r = fs.mkdtempSync(path.join(os.tmpdir(), 'li-'));
+    const d = await ensureInstance(r, 'watussi-smp', 'Deadlock');
+    fs.writeFileSync(path.join(d, '.watussi-modpack.json'), JSON.stringify({ modpack: 'Watussi SMP' }));
+    await ensureInstance(r, 'sin-instalar', 'X');
+    fs.mkdirSync(path.join(r, 'instances', 'Raro!'), { recursive: true });
+    expect(localInstances(r)).toEqual([{ id: 'watussi-smp', tag: 'Deadlock', name: 'Watussi SMP' }]);
+  });
+});

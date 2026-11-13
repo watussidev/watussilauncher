@@ -77,7 +77,8 @@ export async function fetchCatalog(repo: string, cacheDir: string, token?: strin
       return { catalog, offline: false };
     } catch (e) { log.warn('catalog', `No se pudo leer el catálogo de ${new URL(s.url).hostname}`, e); }
   }
-  if (notFound === sources.length) return { catalog: emptyCatalog(), offline: false }; // nothing published yet
+  // 404 everywhere with no cache = nothing published yet; with a cache, keep showing what players had
+  if (notFound === sources.length && !fs.existsSync(cacheFile)) return { catalog: emptyCatalog(), offline: false };
   try { return { catalog: validateCatalog(JSON.parse(fs.readFileSync(cacheFile, 'utf8'))), offline: true }; }
   catch { throw new Error('No hay conexión y no hay catálogo guardado.'); }
 }
