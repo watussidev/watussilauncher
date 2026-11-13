@@ -16,7 +16,10 @@ export function checkPath(p: unknown): string {
   if (typeof p !== 'string' || !p) throw new Error('Ruta vacía en el manifiesto');
   const parts = p.split('/');
   if (parts.length < 2 || !ALLOWED_DIRS.includes(parts[0])) throw new Error(`Ruta no permitida: ${p}`);
-  for (const s of parts) if (!SEGMENT_RE.test(s) || s === '.' || s === '..') throw new Error(`Ruta no permitida: ${p}`);
+  for (const s of parts) {
+    // Win32 strips trailing dots/spaces (aliasing another file) and maps reserved names to devices
+    if (!SEGMENT_RE.test(s) || /[. ]$/.test(s) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(s)) throw new Error(`Ruta no permitida: ${p}`);
+  }
   return p;
 }
 
@@ -32,12 +35,15 @@ export function validateModpack(x: any): Modpack {
   if (!/^[\d.]+$/.test(x.forge)) throw new Error('Versión de Forge inválida');
   if (!Array.isArray(x.files)) throw new Error('Manifiesto sin lista de archivos');
   const seen = new Set<string>();
+  const assets = new Set<string>();
   const files: ModFile[] = x.files.map((f: any) => {
     const p = checkPath(f?.path);
     const key = p.toLowerCase(); // Windows: case-insensitive
     if (seen.has(key)) throw new Error(`Ruta duplicada: ${p}`);
     seen.add(key);
     if (typeof f.asset !== 'string' || !ASSET_RE.test(f.asset)) throw new Error(`Asset inválido: ${f.asset}`);
+    if (assets.has(f.asset.toLowerCase())) throw new Error(`Asset duplicado: ${f.asset}`);
+    assets.add(f.asset.toLowerCase());
     if (typeof f.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(f.sha256)) throw new Error(`SHA-256 inválido en ${p}`);
     if (!Number.isInteger(f.size) || f.size < 0) throw new Error(`Tamaño inválido en ${p}`);
     return { path: p, asset: f.asset, sha256: f.sha256.toLowerCase(), size: f.size };

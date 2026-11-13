@@ -45,7 +45,7 @@ const progress = (label: string, done: number, total: number) => push({ label, d
 
 /** Serializes long operations; PLAY stays disabled while one is running. */
 async function run<T>(name: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
-  if (busy || state.phase === 'playing') return;
+  if (busy || state.phase !== 'idle') return;
   busy = new AbortController();
   push({ phase: 'busy', error: null, label: name, done: 0, total: 0 });
   try {
@@ -59,7 +59,7 @@ async function run<T>(name: string, fn: (signal: AbortSignal) => Promise<T>): Pr
     });
   } finally {
     busy = null;
-    if (state.phase === 'busy') push({ phase: 'idle' });
+    if ((state.phase as State['phase']) === 'busy') push({ phase: 'idle' });
   }
 }
 
@@ -156,12 +156,13 @@ function registerIpc(): void {
     if (path.resolve(next) === path.resolve(p.root)) return null;
     if (path.resolve(next).startsWith(path.resolve(p.root) + path.sep)) return 'No puedes elegir una carpeta dentro de la actual.';
     if (fs.existsSync(next) && fs.readdirSync(next).length && !fs.existsSync(path.join(next, 'instances'))) return 'Esa carpeta .watussi ya existe y no es del launcher.';
+    busy = new AbortController(); // blocks play/repair/check during the copy
     push({ phase: 'busy', label: 'Copiando datos a la nueva ubicación…', done: 0, total: 0 });
     try {
       if (!fs.existsSync(next)) await fs.promises.cp(p.root, next, { recursive: true, errorOnExist: false });
       writeRootPointer(pointerFile, next);
       log.info('launcher', `Ubicación cambiada a ${next}. La anterior (${p.root}) no se borró.`);
-    } catch (e) { push({ phase: 'idle' }); return friendly(e, 'fs'); }
+    } catch (e) { busy = null; push({ phase: 'idle' }); return friendly(e, 'fs'); }
     app.relaunch(); app.exit(0);
     return null;
   });

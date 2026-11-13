@@ -21,7 +21,7 @@ Todas las pruebas se ejecutaron de verdad en esta máquina. "Real" significa des
 | — | Instalador NSIS | `npm run dist`, luego `Setup.exe /S /D=D:\WatussiInstallTest` | ✅ Instala, crea el acceso directo en el escritorio, la app arranca y crea `%APPDATA%\.watussi` |
 | — | Seguridad de rutas | 8 rutas maliciosas en `tests/modpack.test.ts` y 2 en `tests/publish.test.ts` | ✅ Todas rechazadas |
 
-**Suite unitaria:** `npm test` da 34 pruebas superadas y 1 omitida (la de red; se activa con `RUN_NET=1`).
+**Suite unitaria:** `npm test` da 44 pruebas superadas y 1 omitida (la de red; se activa con `RUN_NET=1`).
 
 ## Pendiente de probar contra GitHub real
 

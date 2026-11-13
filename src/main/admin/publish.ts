@@ -77,11 +77,13 @@ export class GitHub {
     return this.req('POST', `/repos/${this.repo}/releases`, { tag_name: tag, name: `Modpack ${tag}`, prerelease: true, body: 'Modpack gestionado por Watussi Launcher. No borrar modpack.json.' });
   }
 
-  async upload(rel: Release, name: string, data: Buffer): Promise<void> {
-    await this.req('POST', `https://uploads.github.com/repos/${this.repo}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`, data, { 'Content-Type': 'application/octet-stream' });
+  async upload(rel: Release, name: string, data: Buffer): Promise<{ id: number; name: string }> {
+    return this.req('POST', `https://uploads.github.com/repos/${this.repo}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`, data, { 'Content-Type': 'application/octet-stream' });
   }
 
   async deleteAsset(id: number): Promise<void> { await this.req('DELETE', `/repos/${this.repo}/releases/assets/${id}`); }
+
+  async renameAsset(id: number, name: string): Promise<void> { await this.req('PATCH', `/repos/${this.repo}/releases/assets/${id}`, { name }); }
 }
 
 /**
@@ -103,9 +105,17 @@ export async function publish(gh: GitHub, tag: string, plan: PublishPlan, onProg
   }
   onProgress('Publicando modpack.json', step++, total);
   const manifest = Buffer.from(JSON.stringify(plan.next, null, 2));
+  // Upload under a temp name first so a failed upload never leaves the release without a manifest;
+  // the swap (delete + rename) is two tiny API calls, retried.
+  const stale = existing.get('modpack.json.new');
+  if (stale) await gh.deleteAsset(stale.id);
+  const uploaded = await gh.upload(rel, 'modpack.json.new', manifest);
   const old = existing.get('modpack.json');
   if (old) await gh.deleteAsset(old.id);
-  await gh.upload(rel, 'modpack.json', manifest);
+  for (let i = 0; ; i++) {
+    try { await gh.renameAsset(uploaded.id, 'modpack.json'); break; }
+    catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 1000 * 2 ** i)); }
+  }
 
   onProgress('Limpiando archivos antiguos', step++, total);
   const keep = new Set([...plan.next.files.map((f) => f.asset), 'modpack.json']);
