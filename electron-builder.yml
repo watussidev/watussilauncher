@@ -1,0 +1,31 @@
+appId: com.watussi.launcher
+productName: Watussi Launcher
+copyright: Watussi
+directories:
+  output: dist
+files:
+  - out/**/*
+  - "!out/**/*.map"
+  - src/renderer/**/*
+  - assets/**/*
+  - config/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: assets/logos/logo-512.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Watussi Launcher
+  uninstallDisplayName: Watussi Launcher
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: watussidev
+  repo: watussilauncher
+  releaseType: release

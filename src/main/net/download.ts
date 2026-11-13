@@ -108,9 +108,13 @@ export async function fetchJson<T>(url: string, headers: Record<string, string> 
   for (let i = 0; i < 3; i++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
+      if (!res.ok) {
+        const err: any = new Error(`HTTP ${res.status} en ${url}`);
+        if (res.status >= 400 && res.status < 500) err.permanent = true; // retrying a 404 never helps
+        throw err;
+      }
       return (await res.json()) as T;
-    } catch (e) { last = e; if (isAbort(e)) throw e; await sleep(1000 * 2 ** i, signal); }
+    } catch (e: any) { last = e; if (isAbort(e) || e?.permanent) throw e; await sleep(1000 * 2 ** i, signal); }
   }
   throw last;
 }

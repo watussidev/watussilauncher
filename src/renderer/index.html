@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <title>Watussi Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="glow"></div>
+
+  <header class="titlebar">
+    <span class="tb-title">Watussi Launcher</span>
+    <div class="tb-btns">
+      <button id="tb-min" aria-label="Minimizar">&#xE921;</button>
+      <button id="tb-close" class="close" aria-label="Cerrar">&#xE8BB;</button>
+    </div>
+  </header>
+
+  <!-- Splash: only at app start -->
+  <section id="splash" class="splash">
+    <img src="../../assets/logos/logo-512.png" alt="Watussi" />
+  </section>
+
+  <!-- Login -->
+  <section id="login" class="view hidden">
+    <div class="card login-card enter">
+      <img class="login-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
+      <h1>Bienvenido a Watussi</h1>
+      <p class="muted">Cuenta NoPremium (modo offline). Solo funciona en servidores que permitan ese modo.</p>
+      <form id="login-form" autocomplete="off">
+        <input id="nick" maxlength="16" placeholder="Tu nickname" spellcheck="false" aria-label="Nickname" />
+        <div id="nick-err" class="err" role="alert"></div>
+        <button class="btn primary" type="submit">Entrar</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Home -->
+  <section id="home" class="view hidden">
+    <aside class="side enter">
+      <img class="side-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
+      <nav>
+        <button class="nav active" data-go="home" title="Inicio">&#xE80F;</button>
+        <button class="nav" data-go="settings" title="Ajustes">&#xE713;</button>
+        <button class="nav hidden" id="nav-admin" data-go="admin" title="Administrador">&#xE7EF;</button>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <div id="page-home" class="page">
+        <div class="hero enter">
+          <p class="eyebrow">Modpack</p>
+          <h1 id="pack-name">Watussi</h1>
+          <p class="muted">Versión instalada: <b id="pack-version">—</b></p>
+        </div>
+
+        <div class="stats enter">
+          <div class="stat"><span>Jugador</span><b id="s-nick">—</b></div>
+          <div class="stat"><span>Minecraft</span><b id="s-mc">—</b></div>
+          <div class="stat"><span>Actualizaciones</span><b id="s-upd">—</b></div>
+        </div>
+
+        <div class="bottom enter">
+          <div class="progress-wrap">
+            <div class="progress-label"><span id="p-label">&nbsp;</span><span id="p-pct"></span></div>
+            <div class="bar"><div id="p-bar"></div></div>
+            <div id="error" class="err" role="alert"></div>
+          </div>
+          <button id="cancel" class="btn ghost hidden">Cancelar</button>
+          <button id="play" class="btn play" disabled>JUGAR</button>
+        </div>
+      </div>
+
+      <div id="page-settings" class="page hidden">
+        <h2>Ajustes</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Memoria RAM</h3>
+            <div class="ram"><input type="range" id="ram" step="512" /><b id="ram-val"></b></div>
+            <p class="muted small" id="ram-hint"></p>
+          </div>
+          <div class="card">
+            <h3>Cuenta</h3>
+            <p>Nickname: <b id="set-nick"></b></p>
+            <button class="btn ghost" id="logout">Cambiar nickname</button>
+          </div>
+          <div class="card">
+            <h3>Ubicación de .watussi</h3>
+            <p class="mono small" id="set-root"></p>
+            <div class="row">
+              <button class="btn ghost" id="change-root">Cambiar ubicación</button>
+              <button class="btn ghost" data-open="launcher">Abrir carpeta</button>
+              <button class="btn ghost" data-open="instance">Abrir instancia</button>
+              <button class="btn ghost" data-open="logs">Ver logs</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Instalación</h3>
+            <p>Modpack: <b id="set-pack"></b></p>
+            <p class="small muted" id="set-java"></p>
+            <div class="row">
+              <button class="btn ghost" id="check">Buscar actualizaciones</button>
+              <button class="btn ghost" id="repair">Reparar instalación</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Modo administrador</h3>
+            <p class="small muted">Pega un token de GitHub (fine-grained, <i>Contents: write</i> en el repositorio). Se guarda cifrado solo en este PC.</p>
+            <div class="row" id="admin-off">
+              <input id="token" type="password" placeholder="github_pat_…" aria-label="Token de GitHub" />
+              <button class="btn ghost" id="token-save">Activar</button>
+            </div>
+            <div class="row hidden" id="admin-on">
+              <span class="ok">Activado</span>
+              <button class="btn ghost" id="token-clear">Desactivar</button>
+            </div>
+            <div class="err" id="token-err"></div>
+          </div>
+          <div class="card">
+            <h3>Acerca de</h3>
+            <p>Watussi Launcher <b id="set-ver"></b></p>
+          </div>
+        </div>
+      </div>
+
+      <div id="page-admin" class="page hidden">
+        <h2>Publicar modpack</h2>
+        <p class="muted small">Release <b id="adm-tag"></b> · versión publicada <b id="adm-ver">—</b></p>
+        <div class="row">
+          <label>Minecraft <input id="adm-mc" class="short" /></label>
+          <label>Forge <input id="adm-forge" class="short" /></label>
+          <label>Añadir a
+            <select id="adm-folder">
+              <option>mods</option><option>config</option><option>defaultconfigs</option>
+              <option>resourcepacks</option><option>shaderpacks</option><option>kubejs</option>
+            </select>
+          </label>
+          <button class="btn ghost" id="adm-add">Elegir archivos…</button>
+          <button class="btn ghost" id="adm-reload">Recargar</button>
+        </div>
+        <div id="adm-drop" class="drop">Arrastra aquí archivos para la carpeta seleccionada</div>
+        <div class="list" id="adm-list"></div>
+        <div class="bottom">
+          <div class="progress-wrap"><div id="adm-summary" class="small"></div><div id="adm-err" class="err"></div></div>
+          <button class="btn play" id="adm-publish" disabled>Publicar</button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

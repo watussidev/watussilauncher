@@ -1,0 +1,20 @@
+{
+  "modpack": "Watussi",
+  "version": "1.0.4",
+  "minecraft": "1.20.1",
+  "forge": "47.4.18",
+  "files": [
+    {
+      "path": "mods/example-mod-1.2.0.jar",
+      "asset": "3f2a9c1b7e-mods__example-mod-1.2.0.jar",
+      "sha256": "3f2a9c1b7e5d4c8a9b0e1f2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4a3",
+      "size": 123456
+    },
+    {
+      "path": "config/example-common.toml",
+      "asset": "9d8c7b6a5f-config__example-common.toml",
+      "sha256": "9d8c7b6a5f4e3d2c1b0a99887766554433221100ffeeddccbbaa998877665544",
+      "size": 812
+    }
+  ]
+}
