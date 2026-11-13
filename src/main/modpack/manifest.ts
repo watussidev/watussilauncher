@@ -4,7 +4,7 @@ import { download, downloadMany, fileHash, fetchJson, DownloadOpts } from '../ne
 import { log } from '../log';
 
 export interface ModFile { path: string; asset: string; sha256: string; size: number; }
-export interface Modpack { modpack: string; version: string; minecraft: string; forge: string; files: ModFile[]; }
+export interface Modpack { modpack: string; version: string; minecraft: string; forge: string; java?: number; files: ModFile[]; }
 
 export const ALLOWED_DIRS = ['mods', 'config', 'resourcepacks', 'shaderpacks', 'defaultconfigs', 'kubejs'];
 const SEGMENT_RE = /^[A-Za-z0-9._\-+ ()[\]]+$/;
@@ -48,7 +48,13 @@ export function validateModpack(x: any): Modpack {
     if (!Number.isInteger(f.size) || f.size < 0) throw new Error(`Tamaño inválido en ${p}`);
     return { path: p, asset: f.asset, sha256: f.sha256.toLowerCase(), size: f.size };
   });
-  return { modpack: x.modpack, version: x.version, minecraft: x.minecraft, forge: x.forge, files };
+  const out: Modpack = { modpack: x.modpack, version: x.version, minecraft: x.minecraft, forge: x.forge, files };
+  if (x.java != null && x.java !== '') {
+    const j = Number(x.java);
+    if (!Number.isInteger(j) || j < 8 || j > 99) throw new Error('Versión de Java inválida');
+    out.java = j;
+  }
+  return out;
 }
 
 /** Resolves a validated manifest path and re-checks containment (defense in depth). */
@@ -116,9 +122,18 @@ export function releaseBaseUrl(repo: string, tag: string): string {
   return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/`;
 }
 
-/** modpack.json is the last asset the admin uploads, so its presence marks a complete release. */
-export async function fetchRemote(repo: string, tag: string, signal?: AbortSignal): Promise<Modpack> {
+export interface PackSource { manifestUrl: string; baseUrl: string; }
+
+/** Default: the modpack's own release; an admin-set https manifest_url overrides it (files are resolved next to it). */
+export function packSource(repo: string, entry: { tag: string; manifest_url?: string }): PackSource {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new Error('Repositorio inválido');
-  return validateModpack(await fetchJson(releaseBaseUrl(repo, tag) + 'modpack.json?t=' + Date.now(), {}, signal));
+  const manifestUrl = entry.manifest_url || releaseBaseUrl(repo, entry.tag) + 'modpack.json';
+  if (new URL(manifestUrl).protocol !== 'https:') throw new Error('El manifiesto debe usar https');
+  return { manifestUrl, baseUrl: manifestUrl.slice(0, manifestUrl.lastIndexOf('/') + 1) };
 }
 
+/** modpack.json is the last asset the admin uploads, so its presence marks a complete release. */
+export async function fetchRemote(src: PackSource, signal?: AbortSignal): Promise<Modpack> {
+  const sep = src.manifestUrl.includes('?') ? '&' : '?';
+  return validateModpack(await fetchJson(src.manifestUrl + sep + 't=' + Date.now(), {}, signal));
+}

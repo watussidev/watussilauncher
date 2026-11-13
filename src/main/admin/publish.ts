@@ -12,8 +12,10 @@ export function bumpPatch(v: string): string {
   return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : '1.0.0';
 }
 
+export interface PackMeta { minecraft: string; forge: string; name?: string; version?: string; java?: number | null; }
+
 /** Content-addressed asset names: a new file never overwrites an asset an older modpack.json still points to. */
-export async function buildPublish(current: Modpack | null, adds: AddFile[], removes: string[], meta: { minecraft: string; forge: string; name?: string }): Promise<PublishPlan> {
+export async function buildPublish(current: Modpack | null, adds: AddFile[], removes: string[], meta: PackMeta): Promise<PublishPlan> {
   const files = new Map<string, ModFile>((current?.files ?? []).map((f) => [f.path.toLowerCase(), f]));
   const removed: string[] = [];
   for (const r of removes) if (files.delete(r.toLowerCase())) removed.push(r);
@@ -32,8 +34,8 @@ export async function buildPublish(current: Modpack | null, adds: AddFile[], rem
   }
   const next = validateModpack({
     modpack: meta.name ?? current?.modpack ?? 'Watussi',
-    version: current ? bumpPatch(current.version) : '1.0.0',
-    minecraft: meta.minecraft, forge: meta.forge,
+    version: meta.version?.trim() || (current ? bumpPatch(current.version) : '1.0.0'),
+    minecraft: meta.minecraft, forge: meta.forge, java: meta.java ?? undefined,
     files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)),
   });
   return { next, uploads, added, replaced, removed };
@@ -41,7 +43,7 @@ export async function buildPublish(current: Modpack | null, adds: AddFile[], rem
 
 // ---------- GitHub ----------
 const API = 'https://api.github.com';
-interface Release { id: number; upload_url: string; assets: { id: number; name: string; size: number }[]; }
+export interface Release { id: number; upload_url: string; assets: { id: number; name: string; size: number }[]; }
 
 export class GitHub {
   constructor(private token: string, private repo: string) {}
@@ -84,6 +86,28 @@ export class GitHub {
   async deleteAsset(id: number): Promise<void> { await this.req('DELETE', `/repos/${this.repo}/releases/assets/${id}`); }
 
   async renameAsset(id: number, name: string): Promise<void> { await this.req('PATCH', `/repos/${this.repo}/releases/assets/${id}`, { name }); }
+
+  async user(): Promise<string> { return (await this.req('GET', '/user')).login; }
+
+  /** Reads a repo file; returns null when it doesn't exist yet. `sha` is needed to update it. */
+  async getFile(filePath: string): Promise<{ text: string; sha: string } | null> {
+    try {
+      const r = await this.req('GET', `/repos/${this.repo}/contents/${filePath}`);
+      return { text: Buffer.from(r.content, 'base64').toString('utf8'), sha: r.sha };
+    } catch (e: any) { if (e.status === 404) return null; throw e; }
+  }
+
+  /** Each write is a commit authored by the signed-in admin: the repo history is the audit log. */
+  async putFile(filePath: string, text: string, message: string, sha?: string): Promise<void> {
+    await this.req('PUT', `/repos/${this.repo}/contents/${filePath}`, { message, content: Buffer.from(text).toString('base64'), ...(sha ? { sha } : {}) });
+  }
+
+  async deleteRelease(id: number): Promise<void> { await this.req('DELETE', `/repos/${this.repo}/releases/${id}`); }
+
+  async deleteTag(tag: string): Promise<void> {
+    try { await this.req('DELETE', `/repos/${this.repo}/git/refs/tags/${encodeURIComponent(tag)}`); }
+    catch (e: any) { if (e.status !== 422 && e.status !== 404) throw e; }
+  }
 }
 
 /**

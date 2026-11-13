@@ -1,19 +1,18 @@
 import fs from 'fs';
 import path from 'path';
 
-export const INSTANCE_NAME = 'Watussi';
+export const LEGACY_INSTANCE = 'Watussi';
+export const ID_RE = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const INSTANCE_SUBDIRS = ['mods', 'config', 'resourcepacks', 'shaderpacks', 'saves'];
 
 export function P(root: string) {
-  const instance = path.join(root, 'instances', INSTANCE_NAME);
   const shared = path.join(root, 'shared');
   return {
     root,
     launcherConfig: path.join(root, 'launcher', 'config'),
     logs: path.join(root, 'launcher', 'logs'),
     cache: path.join(root, 'launcher', 'cache'),
-    instance,
-    mods: path.join(instance, 'mods'),
-    installedManifest: path.join(instance, '.watussi-modpack.json'),
+    instances: path.join(root, 'instances'),
     runtimeJava: path.join(root, 'runtime', 'java'),
     shared,
     versions: path.join(shared, 'versions'),
@@ -24,11 +23,47 @@ export function P(root: string) {
 }
 export type Paths = ReturnType<typeof P>;
 
+/** Shared folders only; each modpack instance is created when it is first installed. */
 export async function ensureTree(root: string): Promise<void> {
   const p = P(root);
-  const dirs = [p.launcherConfig, p.logs, p.cache, p.runtimeJava, p.versions, p.libraries, p.assets, p.downloads,
-    ...['mods', 'config', 'resourcepacks', 'shaderpacks', 'saves'].map((d) => path.join(p.instance, d))];
-  for (const d of dirs) await fs.promises.mkdir(d, { recursive: true });
+  for (const d of [p.launcherConfig, p.logs, p.cache, p.instances, p.runtimeJava, p.versions, p.libraries, p.assets, p.downloads]) {
+    await fs.promises.mkdir(d, { recursive: true });
+  }
+}
+
+export function instanceDir(root: string, id: string): string {
+  if (!ID_RE.test(id)) throw new Error(`Identificador de modpack inválido: ${id}`);
+  return path.join(root, 'instances', id);
+}
+
+export interface InstanceMeta { id: string; tag: string; createdAt: string; lastPlayed?: string; }
+
+export function readInstanceMeta(dir: string): InstanceMeta | null {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'instance.json'), 'utf8')); } catch { return null; }
+}
+
+export function writeInstanceMeta(dir: string, meta: InstanceMeta): void {
+  const f = path.join(dir, 'instance.json');
+  fs.writeFileSync(f + '.tmp', JSON.stringify(meta, null, 2));
+  fs.renameSync(f + '.tmp', f);
+}
+
+export async function ensureInstance(root: string, id: string, tag: string): Promise<string> {
+  const dir = instanceDir(root, id);
+  for (const d of INSTANCE_SUBDIRS) await fs.promises.mkdir(path.join(dir, d), { recursive: true });
+  const meta = readInstanceMeta(dir);
+  if (!meta || meta.tag !== tag) writeInstanceMeta(dir, { createdAt: new Date().toISOString(), ...meta, id, tag });
+  return dir;
+}
+
+/** v1.0 kept the single modpack in instances/Watussi; move it under its catalog id without touching contents. */
+export async function migrateLegacyInstance(root: string, id: string, tag: string): Promise<boolean> {
+  const legacy = path.join(root, 'instances', LEGACY_INSTANCE);
+  const target = instanceDir(root, id);
+  if (!fs.existsSync(legacy) || fs.existsSync(target)) return false;
+  await fs.promises.rename(legacy, target);
+  writeInstanceMeta(target, { id, tag, createdAt: new Date().toISOString() });
+  return true;
 }
 
 /** Default root: %APPDATA%\.watussi, overridable via pointer file in the app's own userData. */
