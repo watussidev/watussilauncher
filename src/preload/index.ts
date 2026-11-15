@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   validateNick: call('nick:validate'),
   login: call('login'),
   logout: call('logout'),
+  nickLocked: call('nick:locked'),
+  accounts: { list: call('account:list'), use: call('account:use'), remove: call('account:remove') },
   install: call('pack:install'),
   play: call('pack:play'),
   repair: call('pack:repair'),
@@ -20,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   open: call('open'),
   changeRoot: call('root:change'),
   win: call('win'),
+  skin: { list: call('skin:list'), add: call('skin:add'), rename: call('skin:rename'), slim: call('skin:slim'), use: call('skin:use'), remove: call('skin:remove'), reorder: call('skin:reorder') },
   admin: {
     deviceStart: call('admin:deviceStart'),
     openVerify: call('admin:openVerify'),

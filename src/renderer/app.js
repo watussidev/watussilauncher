@@ -15,10 +15,11 @@ function show(view) {
   requestAnimationFrame(() => document.body.classList.add('ready'));
 }
 function page(name) {
-  for (const p of ['catalog', 'detail', 'settings', 'admin']) $('page-' + p).classList.toggle('hidden', p !== name);
+  for (const p of ['catalog', 'detail', 'skin', 'settings', 'admin']) $('page-' + p).classList.toggle('hidden', p !== name);
   document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('active', b.dataset.go === name || (name === 'detail' && b.dataset.go === 'catalog')));
   $('hero-bg').classList.toggle('on', name === 'detail' && !!current?.image);
   if (name === 'settings') refreshInfo();
+  if (name === 'skin') skinLoad();
   if (name === 'admin') adminLoad();
 }
 document.querySelectorAll('.nav').forEach((b) => (b.onclick = () => page(b.dataset.go)));
@@ -27,6 +28,8 @@ document.querySelectorAll('.nav').forEach((b) => (b.onclick = () => page(b.datas
 function render(s) {
   st = s;
   $('nav-admin').classList.toggle('hidden', !s.admin);
+  updateHead();
+  if (!s.nick && !$('home').classList.contains('hidden')) show('login');
   $('admin-open').classList.toggle('hidden', !!s.admin);
   if (s.revision !== lastRev) { lastRev = s.revision; loadCatalog(); }
   renderDetailAction();
@@ -127,15 +130,78 @@ $('detail-back').onclick = () => page('catalog');
 $('cancel').onclick = () => api.cancel();
 
 // ---------- login ----------
-$('nick').addEventListener('input', async () => { $('nick-err').textContent = $('nick').value ? (await api.validateNick($('nick').value)) || '' : ''; });
+/** Live nick check; reveals the password field for staff-protected nicks. */
+function nickField(input, pw, errEl) {
+  input.addEventListener('input', async () => {
+    const n = input.value.trim();
+    errEl.textContent = n ? (await api.validateNick(n)) || '' : '';
+    pw.classList.toggle('hidden', !(n && (await api.nickLocked(n))));
+  });
+}
+nickField($('nick'), $('nick-pw'), $('nick-err'));
 $('login-form').onsubmit = async (e) => {
   e.preventDefault();
-  const err = await api.login($('nick').value.trim());
+  const err = await api.login($('nick').value.trim(), $('nick-pw').value || undefined);
+  $('nick-pw').value = '';
   if (err) { $('nick-err').textContent = err; return; }
   document.body.classList.remove('ready');
   show('home');
 };
-$('logout').onclick = async () => { await api.logout(); $('nick').value = st?.nick || ''; document.body.classList.remove('ready'); show('login'); };
+$('logout').onclick = () => openAccounts();
+
+// ---------- accounts (top bar) ----------
+let headFor = null;
+async function updateHead(force) {
+  const nick = st?.nick;
+  $('acct').classList.toggle('hidden', !nick);
+  if (!nick || (!force && headFor === nick)) return;
+  headFor = nick;
+  $('acct-name').textContent = nick;
+  const act = (await api.skin.list()).find((s) => s.active);
+  const c = $('acct-head');
+  if (act) return drawSkin(c, act, 1, true);
+  const g = c.getContext('2d'); // no skin yet: a plain face in the brand colour
+  g.fillStyle = '#7c5cd6'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#1b1530'; g.fillRect(1, 4, 2, 1); g.fillRect(5, 4, 2, 1);
+}
+let renaming = null;
+function setRenaming(n) {
+  renaming = n;
+  $('ma-label').textContent = n ? `Nuevo nombre para ${n}` : 'Agregar cuenta';
+  $('ma-go').textContent = n ? 'Cambiar nombre' : 'Agregar';
+  $('ma-cancel-rename').classList.toggle('hidden', !n);
+  $('ma-nick').value = n || ''; $('ma-pw').value = ''; $('ma-pw').classList.add('hidden'); $('ma-err').textContent = '';
+  if (n) $('ma-nick').focus();
+}
+async function accountsLoad() {
+  const { accounts, active } = await api.accounts.list();
+  const list = $('ma-list'); list.replaceChildren();
+  for (const a of accounts) {
+    const row = el('div', 'acct-row' + (a === active ? ' active' : ''));
+    const pick = el('button', 'acct-pick', a); pick.title = a === active ? 'Cuenta en uso' : 'Usar esta cuenta';
+    pick.onclick = async () => { await api.accounts.use(a); accountsLoad(); };
+    const ren = el('button', 'btn ghost icon', ''); ren.title = 'Cambiar nombre'; ren.onclick = () => setRenaming(a);
+    const del = el('button', 'btn ghost icon', ''); del.title = 'Quitar cuenta';
+    del.onclick = async () => {
+      if (!confirm(`¿Quitar la cuenta "${a}" de este launcher? Sus mundos y modpacks no se borran.`)) return;
+      await api.accounts.remove(a);
+      const s = await api.state();
+      if (!s.nick) { closeModal('m-acct'); document.body.classList.remove('ready'); $('nick').value = ''; show('login'); } else accountsLoad();
+    };
+    row.append(pick, ren, del); list.append(row);
+  }
+}
+function openAccounts() { setRenaming(null); accountsLoad(); openModal('m-acct'); }
+$('acct').onclick = openAccounts;
+$('ma-close').onclick = () => closeModal('m-acct');
+$('ma-cancel-rename').onclick = () => setRenaming(null);
+nickField($('ma-nick'), $('ma-pw'), $('ma-err'));
+$('ma-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const err = await api.login($('ma-nick').value.trim(), $('ma-pw').value || undefined, renaming || undefined);
+  $('ma-pw').value = '';
+  if (err) { $('ma-err').textContent = err; return; }
+  setRenaming(null); accountsLoad();
+};
 
 // ---------- settings ----------
 async function refreshInfo() {
@@ -153,10 +219,74 @@ $('ram').onchange = async () => { const r = await api.setRam(Number($('ram').val
 document.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => api.open(b.dataset.open)));
 $('change-root').onclick = async () => { const err = await api.changeRoot(); if (err) alert(err); };
 
+// ---------- skin ----------
+/** Front view: [srcX, srcY, w, h, dstX, dstY] in skin pixels (base layer, then overlay). */
+function skinParts(slim) {
+  const a = slim ? 3 : 4;
+  return [
+    [8, 8, 8, 8, 4, 0], [20, 20, 8, 12, 4, 8], [44, 20, a, 12, 4 - a, 8], [36, 52, a, 12, 12, 8], [4, 20, 4, 12, 4, 20], [20, 52, 4, 12, 8, 20],
+    [40, 8, 8, 8, 4, 0], [20, 36, 8, 12, 4, 8], [44, 36, a, 12, 4 - a, 8], [52, 52, a, 12, 12, 8], [4, 36, 4, 12, 4, 20], [4, 52, 4, 12, 8, 20],
+  ];
+}
+function drawSkin(canvas, s, k, headOnly) {
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, canvas.width, canvas.height); g.imageSmoothingEnabled = false;
+  if (!s) return;
+  const img = new Image();
+  img.onload = () => {
+    const parts = headOnly ? [[8, 8, 8, 8, 0, 0], [40, 8, 8, 8, 0, 0]] : skinParts(s.slim);
+    for (const [sx, sy, w, h, dx, dy] of parts) g.drawImage(img, sx, sy, w, h, dx * k, dy * k, w * k, h * k);
+  };
+  img.src = s.dataUrl;
+}
+let skins = []; let dragId = null; let unmount3d = null; let shown3d = null;
+function skinErr(e) { $('skin-err').textContent = e ? String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : ''; }
+async function skinCall(fn) { try { skinErr(await fn()); } catch (e) { skinErr(e); } await skinLoad(); }
+async function skinLoad() {
+  skins = await api.skin.list();
+  const act = skins.find((s) => s.active);
+  const key = act ? act.id + act.slim + act.dataUrl.length : '';
+  if (key !== shown3d) { unmount3d?.(); unmount3d = act ? Skin3D.mount($('skin-3d'), act.dataUrl, act.slim) : null; shown3d = key; }
+  $('skin-active-name').textContent = act ? act.name : '';
+  updateHead(true);
+  $('skin-empty').classList.toggle('hidden', !!act);
+  $('skin-list-empty').classList.toggle('hidden', skins.length > 0);
+  const list = $('skin-list'); list.replaceChildren();
+  for (const s of skins) {
+    const it = el('div', 'skin-item' + (s.active ? ' active' : ''));
+    it.draggable = true;
+    it.ondragstart = (e) => { dragId = s.id; it.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
+    it.ondragend = () => { dragId = null; it.classList.remove('dragging'); };
+    it.ondragover = (e) => {
+      e.preventDefault();
+      const d = list.querySelector('.dragging'); if (!d || d === it) return;
+      const r = it.getBoundingClientRect();
+      list.insertBefore(d, e.clientY < r.top + r.height / 2 ? it : it.nextSibling);
+    };
+    it.ondrop = (e) => { e.preventDefault(); skinCall(() => api.skin.reorder([...list.children].map((c) => c.dataset.id))); };
+    it.dataset.id = s.id;
+    const grip = el('span', 'grip', '\u2807'); grip.title = 'Arrastrar para ordenar';
+    const head = el('canvas'); head.width = head.height = 40; drawSkin(head, s, 5, true);
+    const name = el('input'); name.value = s.name; name.maxLength = 32; name.setAttribute('aria-label', 'Nombre de la skin');
+    name.onchange = () => skinCall(() => api.skin.rename(s.id, name.value));
+    name.onkeydown = (e) => { if (e.key === 'Enter') name.blur(); };
+    const slim = el('label', 'inline small'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = s.slim;
+    cb.onchange = () => skinCall(() => api.skin.slim(s.id, cb.checked)); slim.append(cb, ' Brazos finos');
+    const use = el('button', 'btn ' + (s.active ? 'ghost' : 'primary'), s.active ? 'En uso' : 'Usar');
+    use.onclick = () => skinCall(() => api.skin.use(s.active ? null : s.id));
+    use.title = s.active ? 'Dejar de usarla (vuelve la de Minecraft)' : 'Usar esta skin';
+    const del = el('button', 'btn danger', 'Borrar');
+    del.onclick = () => { if (confirm(`¿Borrar la skin "${s.name}"?`)) skinCall(() => api.skin.remove(s.id)); };
+    it.append(grip, head, name, slim, use, del);
+    list.append(it);
+  }
+}
+$('skin-add').onclick = () => skinCall(() => api.skin.add());
+
 // ---------- modals ----------
 function openModal(id) { $(id).classList.remove('hidden', 'closing'); }
 function closeModal(id) { $(id).classList.add('closing'); setTimeout(() => $(id).classList.add('hidden'), 180); }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of ['m-login', 'm-create']) if (!$(m).classList.contains('hidden')) closeModal(m); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of ['m-login', 'm-create', 'm-acct']) if (!$(m).classList.contains('hidden')) closeModal(m); });
 
 // admin login
 $('admin-open').onclick = () => { $('ml-err').textContent = ''; $('ml-code-box').classList.add('hidden'); $('ml-start').classList.remove('hidden'); openModal('m-login'); };
@@ -303,15 +433,12 @@ $('f-publish').onclick = async () => {
   if (res(r)) adminLoad();
 };
 
-// ---------- boot: splash once, then UI ----------
+// ---------- boot (the intro plays in its own window before this one is shown) ----------
 (async () => {
-  await new Promise((r) => setTimeout(r, 1200));
-  const s = await api.state(); // read after the splash so pushes that arrived meanwhile aren't overwritten
+  const s = await api.state();
   render(s);
   $('nick').value = s.nick || '';
   show(s.nick ? 'home' : 'login');
   const { lastPack } = await api.catalog();
   if (lastPack && packs.some((p) => p.id === lastPack)) openDetail(lastPack);
-  $('splash').classList.add('out');
-  setTimeout(() => $('splash').remove(), 600);
 })();

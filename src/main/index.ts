@@ -1,11 +1,13 @@
-import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, screen } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { autoUpdater } from 'electron-updater';
+import { listSkins, addSkin, renameSkin, setSkinSlim, useSkin, removeSkin, reorderSkins, copySkinTo } from './skin';
 import { P, Paths, ensureTree, resolveRoot, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta, localInstances } from './paths';
 import { initLog, log } from './log';
 import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
+import { canUseNick, isReserved } from './auth/accounts';
 import { clampRam, totalRamMb, MIN_RAM_MB } from './system';
 import { syncModpack, prepareGame, gameArgv, friendly, javaSummary } from './pipeline';
 import { readInstalled, fetchRemote, packSource, Modpack } from './modpack/manifest';
@@ -163,6 +165,7 @@ async function play(id: string): Promise<void> {
   try {
     const ram = clampRam(settings.ramMb, totalRamMb()).mb;
     const argv = gameArgv(p, r.dir, r.versionId, nick, offlineUuid(nick), ram, app.getVersion());
+    try { copySkinTo(p.launcherConfig, r.dir); } catch (e) { log.warn('skin', 'No se pudo copiar la skin', e); }
     const meta = readInstanceMeta(r.dir);
     if (meta) writeInstanceMeta(r.dir, { ...meta, lastPlayed: new Date().toISOString() });
     push({ phase: 'playing', activePack: id, label: `Jugando ${r.m.name}` });
@@ -242,14 +245,30 @@ function registerIpc(): void {
   ipcMain.handle('catalog', () => ({ packs: playerEntries().map(cardFor), lastPack: settings.lastPack ?? null }));
   ipcMain.handle('catalog:refresh', () => run('Actualizando catálogo', null, () => refreshCatalog()));
   ipcMain.handle('nick:validate', (_e, n: string) => validateNick(String(n)));
-  ipcMain.handle('login', (_e, n: string) => {
-    const err = validateNick(String(n));
-    if (err) { log.warn('auth', `Nick rechazado: ${err}`); return err; }
-    settings.nick = n; saveSettings(p.launcherConfig, settings); push({ nick: n });
+  ipcMain.handle('nick:locked', (_e, n: string) => isReserved(String(n)));
+  const accounts = () => (settings.accounts ??= []);
+  const setActive = (n: string | undefined) => {
+    if (n) settings.nick = n; else delete settings.nick;
+    saveSettings(p.launcherConfig, settings); push({ nick: n ?? null });
+  };
+  // Adds (or, with `replace`, renames) an account and makes it active.
+  ipcMain.handle('login', (_e, n: string, pw?: string, replace?: string) => {
+    n = String(n).trim();
+    const err = canUseNick(n, pw == null ? undefined : String(pw));
+    if (err) { log.warn('auth', `Nick rechazado (${n}): ${err}`); return err; }
+    const list = accounts().filter((a) => a.toLowerCase() !== n.toLowerCase() && a !== replace);
+    list.push(n); settings.accounts = list;
+    setActive(n);
     log.info('auth', `Sesión offline: ${n}`);
     return null;
   });
-  ipcMain.handle('logout', () => { delete settings.nick; saveSettings(p.launcherConfig, settings); push({ nick: null }); });
+  ipcMain.handle('account:list', () => ({ accounts: accounts(), active: settings.nick ?? null }));
+  ipcMain.handle('account:use', (_e, n: string) => { if (accounts().includes(String(n))) setActive(String(n)); });
+  ipcMain.handle('account:remove', (_e, n: string) => {
+    settings.accounts = accounts().filter((a) => a !== String(n));
+    setActive(settings.nick === String(n) ? settings.accounts[0] : settings.nick);
+  });
+  ipcMain.handle('logout', () => setActive(undefined));
   ipcMain.handle('pack:install', (_e, id: string) => run('Instalando modpack', String(id), (s) => installPack(String(id), s)));
   ipcMain.handle('pack:play', (_e, id: string) => play(String(id)));
   ipcMain.handle('pack:repair', (_e, id: string) => repair(String(id)));
@@ -278,6 +297,18 @@ function registerIpc(): void {
     app.relaunch(); app.exit(0);
     return null;
   });
+  ipcMain.handle('skin:list', () => listSkins(p.launcherConfig));
+  ipcMain.handle('skin:add', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Agregar skins', filters: [{ name: 'Skin PNG', extensions: ['png'] }], properties: ['openFile', 'multiSelections'] });
+    if (r.canceled) return null;
+    const errs = r.filePaths.map((f) => { const e = addSkin(p.launcherConfig, f); return e ? `${path.basename(f)}: ${e}` : null; }).filter(Boolean);
+    return errs.length ? errs.join('\n') : null;
+  });
+  ipcMain.handle('skin:rename', (_e, id: string, name: string) => renameSkin(p.launcherConfig, String(id), String(name)));
+  ipcMain.handle('skin:slim', (_e, id: string, slim: boolean) => setSkinSlim(p.launcherConfig, String(id), !!slim));
+  ipcMain.handle('skin:use', (_e, id: string | null) => useSkin(p.launcherConfig, id === null ? null : String(id)));
+  ipcMain.handle('skin:remove', (_e, id: string) => removeSkin(p.launcherConfig, String(id)));
+  ipcMain.handle('skin:reorder', (_e, ids: unknown) => reorderSkins(p.launcherConfig, Array.isArray(ids) ? ids.map(String) : []));
   ipcMain.handle('win', (_e, a: 'min' | 'close') => (a === 'min' ? win?.minimize() : win?.close()));
 
   // ----- admin auth -----
@@ -347,9 +378,35 @@ function registerIpc(): void {
   }));
 }
 
+/** Transparent window, same bounds as the launcher, that plays the intro; the launcher appears once it ends. */
+function createIntro(bounds: Electron.Rectangle, onDone: () => void): void {
+  const intro = new BrowserWindow({
+    ...bounds, frame: false, transparent: true, resizable: false, show: false, hasShadow: false,
+    backgroundColor: '#00000000', title: 'Watussi Launcher',
+    icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'logo-512.png'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  let fired = false;
+  const done = () => { if (fired) return; fired = true; onDone(); setTimeout(() => intro.isDestroyed() || intro.destroy(), 80); };
+  intro.setMenu(null);
+  intro.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  intro.webContents.on('will-navigate', (e) => e.preventDefault());
+  intro.once('ready-to-show', () => intro.show());
+  intro.on('page-title-updated', (_e, t) => { if (t === 'done') done(); }); // intro.js signals the end via the title, no preload needed
+  intro.webContents.on('did-fail-load', done);
+  setTimeout(done, 8000); // never keep the launcher hidden behind a stuck intro
+  intro.loadFile(path.join(__dirname, '..', '..', 'src', 'renderer', 'intro.html'));
+}
+
 function createWindow(): void {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1180, wa.width); const height = Math.min(720, wa.height);
+  const bounds = { width, height, x: wa.x + Math.round((wa.width - width) / 2), y: wa.y + Math.round((wa.height - height) / 2) };
+  let introDone = false; let mainReady = false;
+  const reveal = () => { if (introDone && mainReady) { win!.show(); win!.focus(); } };
+  createIntro(bounds, () => { introDone = true; reveal(); });
   win = new BrowserWindow({
-    width: 1180, height: 720, minWidth: 960, minHeight: 620, frame: false, show: false,
+    ...bounds, minWidth: 960, minHeight: 620, frame: false, show: false,
     backgroundColor: '#0b0d12', title: 'Watussi Launcher',
     icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'logo-512.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -357,7 +414,7 @@ function createWindow(): void {
   win.setMenu(null);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.once('ready-to-show', () => win!.show());
+  win.once('ready-to-show', () => { mainReady = true; reveal(); });
   win.webContents.on('console-message', (_e, level, message) => { if (level >= 2) log.warn('ui', message); });
   win.webContents.on('render-process-gone', (_e, d) => log.error('ui', `Renderer cerrado: ${d.reason}`));
   win.loadFile(path.join(__dirname, '..', '..', 'src', 'renderer', 'index.html'));
@@ -375,6 +432,9 @@ else {
     initLog(p.logs);
     log.info('launcher', `Watussi Launcher ${app.getVersion()} · datos en ${root}`);
     settings = loadSettings(p.launcherConfig);
+    // v1.1 kept a single nick; reserved ones must be re-added with the password.
+    if (!settings.accounts) settings.accounts = settings.nick && !isReserved(settings.nick) ? [settings.nick] : [];
+    if (settings.nick && !settings.accounts.includes(settings.nick)) delete settings.nick;
     state.nick = settings.nick ?? null;
     registerIpc();
     createWindow();
