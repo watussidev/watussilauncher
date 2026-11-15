@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
@@ -28,7 +28,7 @@
       <p class="muted">Cuenta NoPremium (modo offline). Solo funciona en servidores que permitan ese modo.</p>
       <form id="login-form" autocomplete="off">
         <input id="nick" maxlength="16" placeholder="Tu nickname" spellcheck="false" aria-label="Nickname" />
-        <input id="nick-pw" class="hidden" type="password" placeholder="ContraseÃ±a de este nickname" aria-label="ContraseÃ±a" />
+        <input id="nick-pw" class="hidden" type="password" placeholder="Contraseña de este nickname" aria-label="Contraseña" />
         <div id="nick-err" class="err" role="alert"></div>
         <button class="btn primary" type="submit">Entrar</button>
       </form>
@@ -55,7 +55,7 @@
           <div class="row"><span class="small muted" id="cat-note"></span><button class="btn ghost" id="cat-refresh">Actualizar</button></div>
         </div>
         <div class="cards" id="cards"></div>
-        <div class="empty hidden" id="cat-empty">TodavÃ­a no hay modpacks publicados.</div>
+        <div class="empty hidden" id="cat-empty">Todavía no hay modpacks publicados.</div>
       </div>
 
       <!-- Detail -->
@@ -87,16 +87,16 @@
         <h2>Skin</h2>
         <div class="skin-wrap">
           <div class="card skin-view">
-            <div id="skin-3d" class="s3d" title="ArrastrÃ¡ para girar" aria-label="Vista 3D de la skin activa"></div>
+            <div id="skin-3d" class="s3d" title="Arrastrá para girar" aria-label="Vista 3D de la skin activa"></div>
             <b id="skin-active-name"></b>
             <p class="muted small" id="skin-empty">Sin skin: se usa la de Minecraft.</p>
           </div>
           <div class="card">
-            <div class="row"><h3>Mis skins</h3><button class="btn primary" id="skin-add">Agregar skinsâ€¦</button></div>
-            <p class="small muted">PNG de 64x64. ArrastrÃ¡ para ordenarlas. La que estÃ¡ en uso la ven los demÃ¡s jugadores al entrar al server.</p>
+            <div class="row"><h3>Mis skins</h3><button class="btn primary" id="skin-add">Agregar skins…</button></div>
+            <p class="small muted">PNG de 64x64. Arrastrá para ordenarlas. La que está en uso la ven los demás jugadores al entrar al server.</p>
             <div class="err" id="skin-err" role="alert"></div>
             <div class="skin-list" id="skin-list"></div>
-            <div class="empty hidden" id="skin-list-empty">TodavÃ­a no guardaste ninguna skin.</div>
+            <div class="empty hidden" id="skin-list-empty">Todavía no guardaste ninguna skin.</div>
           </div>
         </div>
       </div>
@@ -115,10 +115,10 @@
             <button class="btn ghost" id="logout">Cuentas…</button>
           </div>
           <div class="card">
-            <h3>UbicaciÃ³n de .watussi</h3>
+            <h3>Ubicación de .watussi</h3>
             <p class="mono small" id="set-root"></p>
             <div class="row">
-              <button class="btn ghost" id="change-root">Cambiar ubicaciÃ³n</button>
+              <button class="btn ghost" id="change-root">Cambiar ubicación</button>
               <button class="btn ghost" data-open="launcher">Abrir carpeta</button>
               <button class="btn ghost" data-open="logs">Ver logs</button>
             </div>
@@ -137,36 +137,36 @@
       <!-- Admin panel -->
       <div id="page-admin" class="page hidden">
         <div class="page-head">
-          <div><p class="eyebrow">Admin Panel</p><h1>Modpacks</h1><p class="small muted">SesiÃ³n: <b id="adm-user"></b> Â· cada cambio queda registrado como commit en GitHub</p></div>
-          <div class="row"><button class="btn primary" id="adm-new">Crear modpack</button><button class="btn ghost" id="adm-logout">CERRAR SESIÃ“N</button></div>
+          <div><p class="eyebrow">Admin Panel</p><h1>Modpacks</h1><p class="small muted">Sesión: <b id="adm-user"></b> · cada cambio queda registrado como commit en GitHub</p></div>
+          <div class="row"><button class="btn primary" id="adm-new">Crear modpack</button><button class="btn ghost" id="adm-logout">CERRAR SESIÓN</button></div>
         </div>
         <div class="err" id="adm-err"></div>
         <div class="adm-layout">
           <div class="adm-list" id="adm-list"></div>
           <div class="adm-edit card hidden" id="adm-edit">
             <div class="adm-cover" id="e-cover"><span>Sin portada</span></div>
-            <div class="row"><button class="btn ghost" id="e-cover-btn">Cambiar portadaâ€¦</button><span class="tag" id="e-status"></span></div>
+            <div class="row"><button class="btn ghost" id="e-cover-btn">Cambiar portada…</button><span class="tag" id="e-status"></span></div>
             <div class="form">
               <label>Nombre<input id="e-name" maxlength="60" /></label>
-              <label>DescripciÃ³n<textarea id="e-desc" maxlength="400" rows="2"></textarea></label>
+              <label>Descripción<textarea id="e-desc" maxlength="400" rows="2"></textarea></label>
               <label>URL del manifiesto (opcional, https)<input id="e-murl" placeholder="por defecto: release del tag" /></label>
-              <p class="small muted">ID <b id="e-id"></b> Â· tag <b id="e-tag"></b></p>
+              <p class="small muted">ID <b id="e-id"></b> · tag <b id="e-tag"></b></p>
               <div class="row"><button class="btn ghost" id="e-save">Guardar datos</button><button class="btn ghost" id="e-publish"></button><button class="btn danger" id="e-delete">Eliminar</button></div>
             </div>
             <h3 class="sep">Archivos y versiones</h3>
             <div class="row">
-              <label class="inline">VersiÃ³n <input id="f-ver" class="short" placeholder="auto" /></label>
+              <label class="inline">Versión <input id="f-ver" class="short" placeholder="auto" /></label>
               <label class="inline">Minecraft <input id="f-mc" class="short" /></label>
               <label class="inline">Forge <input id="f-forge" class="short" /></label>
               <label class="inline">Java <input id="f-java" class="short" placeholder="auto" /></label>
             </div>
             <div class="row">
-              <label class="inline">AÃ±adir a
+              <label class="inline">Añadir a
                 <select id="f-folder"><option>mods</option><option>config</option><option>defaultconfigs</option><option>resourcepacks</option><option>shaderpacks</option><option>kubejs</option></select>
               </label>
-              <button class="btn ghost" id="f-add">Elegir archivosâ€¦</button>
+              <button class="btn ghost" id="f-add">Elegir archivos…</button>
             </div>
-            <div id="f-drop" class="drop">Arrastra aquÃ­ archivos para la carpeta seleccionada</div>
+            <div id="f-drop" class="drop">Arrastra aquí archivos para la carpeta seleccionada</div>
             <div class="list" id="f-list"></div>
             <div class="row"><span id="f-summary" class="small"></span><button class="btn primary" id="f-publish" disabled>Publicar archivos</button></div>
           </div>
@@ -179,22 +179,22 @@
   <div class="modal hidden" id="m-login" role="dialog" aria-modal="true" aria-labelledby="ml-title">
     <div class="modal-card">
       <h2 id="ml-title">Acceso de administrador</h2>
-      <p class="small muted">Inicia sesiÃ³n con tu cuenta de GitHub. Solo las cuentas con permiso de escritura en el repositorio pueden administrar.</p>
+      <p class="small muted">Inicia sesión con tu cuenta de GitHub. Solo las cuentas con permiso de escritura en el repositorio pueden administrar.</p>
       <div id="ml-device">
-        <button class="btn primary wide" id="ml-start">INICIAR SESIÃ“N CON GITHUB</button>
+        <button class="btn primary wide" id="ml-start">INICIAR SESIÓN CON GITHUB</button>
         <div class="code hidden" id="ml-code-box">
-          <p class="small muted">Introduce este cÃ³digo en GitHub:</p>
+          <p class="small muted">Introduce este código en GitHub:</p>
           <div class="code-val" id="ml-code"></div>
           <button class="btn ghost wide" id="ml-verify">Abrir github.com/login/device</button>
-          <p class="small muted">Esperando aprobaciÃ³nâ€¦</p>
+          <p class="small muted">Esperando aprobación…</p>
         </div>
       </div>
       <details class="small">
         <summary>Usar un token de acceso</summary>
         <div class="row">
-          <input id="ml-token" type="password" placeholder="github_pat_â€¦" aria-label="Token de GitHub" />
+          <input id="ml-token" type="password" placeholder="github_pat_…" aria-label="Token de GitHub" />
           <button class="btn ghost" id="ml-eye" type="button" title="Mostrar u ocultar">&#xE7B3;</button>
-          <button class="btn ghost" id="ml-token-go">INICIAR SESIÃ“N</button>
+          <button class="btn ghost" id="ml-token-go">INICIAR SESIÓN</button>
         </div>
       </details>
       <div class="err" id="ml-err" role="alert"></div>
@@ -210,7 +210,7 @@
       <div class="acct-list" id="ma-list"></div>
       <form class="form" id="ma-form" autocomplete="off">
         <label><span id="ma-label">Agregar cuenta</span><input id="ma-nick" maxlength="16" placeholder="Nickname" spellcheck="false" /></label>
-        <input id="ma-pw" class="hidden" type="password" placeholder="ContraseÃ±a de este nickname" aria-label="ContraseÃ±a" />
+        <input id="ma-pw" class="hidden" type="password" placeholder="Contraseña de este nickname" aria-label="Contraseña" />
         <div class="err" id="ma-err" role="alert"></div>
         <div class="row"><button class="btn primary" type="submit" id="ma-go">Agregar</button><button class="btn ghost hidden" type="button" id="ma-cancel-rename">Cancelar</button></div>
       </form>
@@ -224,11 +224,11 @@
       <h2 id="mc-title">Crear modpack</h2>
       <div class="form">
         <label>Nombre<input id="c-name" maxlength="60" required /></label>
-        <label>ID Ãºnico (minÃºsculas, nÃºmeros, guiones)<input id="c-id" maxlength="32" required /></label>
+        <label>ID único (minúsculas, números, guiones)<input id="c-id" maxlength="32" required /></label>
         <label>Tag de GitHub (release)<input id="c-tag" maxlength="64" required /></label>
-        <label>DescripciÃ³n<textarea id="c-desc" maxlength="400" rows="2"></textarea></label>
+        <label>Descripción<textarea id="c-desc" maxlength="400" rows="2"></textarea></label>
       </div>
-      <p class="small muted">Se crea como <b>borrador</b>: los jugadores no lo verÃ¡n hasta que pulses Publicar.</p>
+      <p class="small muted">Se crea como <b>borrador</b>: los jugadores no lo verán hasta que pulses Publicar.</p>
       <div class="err" id="c-err"></div>
       <div class="row"><button class="btn primary" type="submit">Crear</button><button class="btn ghost" type="button" id="c-cancel">Cancelar</button></div>
     </form>
