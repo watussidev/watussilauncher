@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   login: call('login'),
   logout: call('logout'),
   nickLocked: call('nick:locked'),
+  theme: { get: call('theme:get'), set: call('theme:set') },
   accounts: { list: call('account:list'), use: call('account:use'), remove: call('account:remove') },
   install: call('pack:install'),
   play: call('pack:play'),

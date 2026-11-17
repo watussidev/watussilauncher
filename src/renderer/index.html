@@ -14,6 +14,7 @@
     <span class="tb-title">Vortex Launcher</span>
     <div class="tb-btns">
       <button class="acct hidden" id="acct" title="Cuenta"><canvas id="acct-head" width="8" height="8"></canvas><span id="acct-name"></span><span class="chev">&#xE70D;</span></button>
+      <button class="theme" id="tb-theme" title="Modo oscuro" aria-label="Cambiar tema">&#xE708;</button>
       <button id="tb-min" aria-label="Minimizar">&#xE921;</button>
       <button id="tb-close" class="close" aria-label="Cerrar">&#xE8BB;</button>
     </div>
@@ -23,7 +24,7 @@
   <!-- Login (nickname) -->
   <section id="login" class="view hidden">
     <div class="card login-card enter">
-      <img class="login-logo" src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
+      <img class="login-logo" data-logo src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
       <h1>Bienvenido a Vortex</h1>
       <p class="muted">Cuenta NoPremium (modo offline). Solo funciona en servidores que permitan ese modo.</p>
       <form id="login-form" autocomplete="off">
@@ -37,7 +38,7 @@
 
   <section id="home" class="view hidden">
     <aside class="side enter">
-      <img class="side-logo" src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
+      <img class="side-logo" data-logo src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
       <nav>
         <button class="nav active" data-go="catalog" title="Modpacks">&#xE80F;</button>
         <button class="nav" data-go="skin" title="Skin">&#xE77B;</button>

@@ -6,6 +6,15 @@ const bg = (url) => (url ? `url("${String(url).replace(/["\\\n]/g, '')}")` : '')
 let st = null; let info = null; let packs = []; let current = null; let lastRev = -1;
 
 // ---------- window ----------
+const LOGO = { light: '../../assets/logos/vortex-icon.svg', dark: '../../assets/logos/vortex-icon-cream.svg' };
+const logoSrc = () => LOGO[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'];
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('img[data-logo], .pcard .cover img').forEach((i) => (i.src = logoSrc()));
+  $('tb-theme').textContent = t === 'dark' ? '' : ''; // sun / moon glyphs
+  $('tb-theme').title = t === 'dark' ? 'Modo claro' : 'Modo oscuro';
+}
+$('tb-theme').onclick = async () => applyTheme(await api.theme.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 $('tb-min').onclick = () => api.win('min');
 $('tb-close').onclick = () => api.win('close');
 
@@ -64,7 +73,7 @@ async function loadCatalog() {
     const s = statusOf(p);
     const c = el('div', 'pcard'); c.tabIndex = 0; c.style.animationDelay = `${i * 50}ms`;
     const cover = el('div', 'cover');
-    if (p.image) cover.style.backgroundImage = bg(p.image); else { const im = el('img'); im.src = '../../assets/logos/vortex-icon.svg'; im.alt = ''; cover.append(im); }
+    if (p.image) cover.style.backgroundImage = bg(p.image); else { const im = el('img'); im.src = logoSrc(); im.alt = ''; cover.append(im); }
     const body = el('div', 'body');
     body.append(el('h3', null, p.name), el('p', 'desc', p.description || ''));
     const chips = el('div', 'chips');
@@ -435,6 +444,7 @@ $('f-publish').onclick = async () => {
 
 // ---------- boot (the intro plays in its own window before this one is shown) ----------
 (async () => {
+  applyTheme(await api.theme.get());
   const s = await api.state();
   render(s);
   $('nick').value = s.nick || '';

@@ -245,6 +245,12 @@ function registerIpc(): void {
   ipcMain.handle('catalog', () => ({ packs: playerEntries().map(cardFor), lastPack: settings.lastPack ?? null }));
   ipcMain.handle('catalog:refresh', () => run('Actualizando catálogo', null, () => refreshCatalog()));
   ipcMain.handle('nick:validate', (_e, n: string) => validateNick(String(n)));
+  ipcMain.handle('theme:get', () => theme());
+  ipcMain.handle('theme:set', (_e, t: string) => {
+    settings.theme = t === 'dark' ? 'dark' : 'light'; saveSettings(p.launcherConfig, settings);
+    win?.setBackgroundColor(BG[theme()]);
+    return theme();
+  });
   ipcMain.handle('nick:locked', (_e, n: string) => isReserved(String(n)));
   const accounts = () => (settings.accounts ??= []);
   const setActive = (n: string | undefined) => {
@@ -379,6 +385,9 @@ function registerIpc(): void {
 }
 
 /** Transparent window, same bounds as the launcher, that plays the intro; the launcher appears once it ends. */
+const BG = { light: '#F3E7C9', dark: '#2E1F2C' } as const;
+const theme = (): 'light' | 'dark' => (settings.theme === 'dark' ? 'dark' : 'light');
+
 function createIntro(bounds: Electron.Rectangle, onDone: () => void): void {
   const intro = new BrowserWindow({
     ...bounds, frame: false, transparent: true, resizable: false, show: false, hasShadow: false,
@@ -395,7 +404,7 @@ function createIntro(bounds: Electron.Rectangle, onDone: () => void): void {
   intro.on('page-title-updated', (_e, t) => { if (t === 'done') done(); }); // intro.js signals the end via the title, no preload needed
   intro.webContents.on('did-fail-load', done);
   setTimeout(done, 8000); // never keep the launcher hidden behind a stuck intro
-  intro.loadFile(path.join(__dirname, '..', '..', 'src', 'renderer', 'intro.html'));
+  intro.loadFile(path.join(__dirname, '..', '..', 'src', 'renderer', 'intro.html'), { query: { theme: theme() } });
 }
 
 function createWindow(): void {
@@ -407,7 +416,7 @@ function createWindow(): void {
   createIntro(bounds, () => { introDone = true; reveal(); });
   win = new BrowserWindow({
     ...bounds, minWidth: 960, minHeight: 620, frame: false, show: false,
-    backgroundColor: '#F3E7C9', title: 'Vortex Launcher',
+    backgroundColor: BG[theme()], title: 'Vortex Launcher',
     icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'vortex-512.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });

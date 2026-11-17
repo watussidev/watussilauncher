@@ -8,7 +8,7 @@ body { display: grid; place-items: center; }
   box-shadow: 0 0 60px 30px rgba(243, 231, 201, .9), 0 0 0 1px rgba(46, 31, 44, .05); filter: blur(3px);
   animation: orb-in .55s cubic-bezier(.2, .8, .2, 1) both, grow .9s cubic-bezier(.7, 0, .2, 1) 3.95s forwards;
 }
-.mark { position: relative; width: 280px; height: 280px; animation: mark-out .4s ease 3.55s forwards; }
+.mark { position: relative; width: 280px; height: 280px; border-radius: 50%; overflow: hidden; animation: mark-out .4s ease 3.55s forwards; }
 .sym { width: 100%; height: 100%; animation: spin-in 1.4s cubic-bezier(.16, .9, .25, 1) .3s both, drift 3s linear 1.7s; }
 
 @keyframes orb-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
@@ -22,3 +22,14 @@ body { display: grid; place-items: center; }
 }
 
 @media (prefers-reduced-motion: reduce) { .orb, .mark, .sym { animation-duration: .01s !important; animation-delay: 0s !important; } }
+
+/* Dark: plum circle with the cream vortex, opening into the plum launcher. */
+[data-theme="dark"] .orb {
+  background: radial-gradient(circle, #241822 50%, #2E1F2C 100%);
+  box-shadow: 0 0 60px 30px rgba(46, 31, 44, .9), 0 0 0 1px rgba(243, 231, 201, .05);
+  animation: orb-in .55s cubic-bezier(.2, .8, .2, 1) both, grow-dark .9s cubic-bezier(.7, 0, .2, 1) 3.95s forwards;
+}
+@keyframes grow-dark {
+  60% { border-radius: 22%; filter: blur(2px); }
+  to { width: 100vw; height: 100vh; border-radius: 0; filter: blur(0); box-shadow: none; background: #2E1F2C; }
+}
