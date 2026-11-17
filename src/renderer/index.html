@@ -219,6 +219,17 @@
     </div>
   </div>
 
+  <!-- Delete modpack modal -->
+  <div class="modal hidden" id="m-delete" role="dialog" aria-modal="true" aria-labelledby="md-title">
+    <form class="modal-card" id="md-form" autocomplete="off">
+      <h2 id="md-title">Eliminar modpack</h2>
+      <p class="small muted">Esto elimina <b id="md-id"></b> del catálogo y borra su release en GitHub. Los jugadores conservan sus carpetas.</p>
+      <div class="form"><label>Escribe el ID para confirmar<input id="md-input" spellcheck="false" /></label></div>
+      <div class="err" id="md-err" role="alert"></div>
+      <div class="row"><button class="btn danger" type="submit" id="md-go" disabled>Eliminar</button><button class="btn ghost" type="button" id="md-cancel">Cancelar</button></div>
+    </form>
+  </div>
+
   <!-- Account modal -->
   <div class="modal hidden" id="m-acct" role="dialog" aria-modal="true" aria-labelledby="ma-title">
     <div class="modal-card">

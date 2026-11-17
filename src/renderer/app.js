@@ -295,7 +295,7 @@ $('skin-add').onclick = () => skinCall(() => api.skin.add());
 // ---------- modals ----------
 function openModal(id) { $(id).classList.remove('hidden', 'closing'); }
 function closeModal(id) { $(id).classList.add('closing'); setTimeout(() => $(id).classList.add('hidden'), 180); }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of ['m-login', 'm-create', 'm-acct']) if (!$(m).classList.contains('hidden')) closeModal(m); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of ['m-login', 'm-create', 'm-acct', 'm-delete']) if (!$(m).classList.contains('hidden')) closeModal(m); });
 
 // admin login
 $('admin-open').onclick = () => { $('ml-err').textContent = ''; $('ml-code-box').classList.add('hidden'); $('ml-start').classList.remove('hidden'); openModal('m-login'); };
@@ -383,10 +383,19 @@ $('e-publish').onclick = async () => {
   if (p.published && !confirm(`¿Despublicar ${p.name}? Los jugadores que ya lo tienen conservan sus mundos.`)) return;
   if (res(await api.admin.publishState(sel, !p.published))) adminLoad();
 };
-$('e-delete').onclick = async () => {
-  const typed = prompt(`Esto elimina ${sel} del catálogo y borra su release en GitHub. Los jugadores conservan sus carpetas.\n\nEscribe el ID para confirmar:`);
-  if (typed == null) return;
-  if (res(await api.admin.remove(sel, typed.trim()))) { sel = null; adminLoad(); }
+// Electron has no window.prompt(), so the typed-ID confirmation is a modal.
+$('e-delete').onclick = () => {
+  $('md-id').textContent = sel; $('md-input').value = ''; $('md-err').textContent = ''; $('md-go').disabled = true;
+  openModal('m-delete'); $('md-input').focus();
+};
+$('md-input').oninput = () => ($('md-go').disabled = $('md-input').value.trim() !== sel);
+$('md-cancel').onclick = () => closeModal('m-delete');
+$('md-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('md-go').disabled = true;
+  const r = await api.admin.remove(sel, $('md-input').value.trim());
+  if (r.ok) { closeModal('m-delete'); res(r); sel = null; adminLoad(); }
+  else { $('md-err').textContent = r.error; $('md-go').disabled = false; }
 };
 $('adm-logout').onclick = async () => { await api.admin.logout(); sel = null; page('catalog'); };
 
