@@ -64,7 +64,7 @@ async function loadCatalog() {
     const s = statusOf(p);
     const c = el('div', 'pcard'); c.tabIndex = 0; c.style.animationDelay = `${i * 50}ms`;
     const cover = el('div', 'cover');
-    if (p.image) cover.style.backgroundImage = bg(p.image); else { const im = el('img'); im.src = '../../assets/logos/logo-512.png'; im.alt = ''; cover.append(im); }
+    if (p.image) cover.style.backgroundImage = bg(p.image); else { const im = el('img'); im.src = '../../assets/logos/vortex-icon.svg'; im.alt = ''; cover.append(im); }
     const body = el('div', 'body');
     body.append(el('h3', null, p.name), el('p', 'desc', p.description || ''));
     const chips = el('div', 'chips');
@@ -161,7 +161,7 @@ async function updateHead(force) {
   const c = $('acct-head');
   if (act) return drawSkin(c, act, 1, true);
   const g = c.getContext('2d'); // no skin yet: a plain face in the brand colour
-  g.fillStyle = '#7c5cd6'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#1b1530'; g.fillRect(1, 4, 2, 1); g.fillRect(5, 4, 2, 1);
+  g.fillStyle = '#6C606A'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#2E1F2C'; g.fillRect(1, 4, 2, 1); g.fillRect(5, 4, 2, 1);
 }
 let renaming = null;
 function setRenaming(n) {

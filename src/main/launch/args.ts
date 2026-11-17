@@ -42,7 +42,7 @@ export function buildArgs(child: VersionJson, parent: VersionJson, ctx: LaunchCt
 
   const vars: Record<string, string> = {
     natives_directory: ctx.nativesDir,
-    launcher_name: 'WatussiLauncher',
+    launcher_name: 'VortexLauncher',
     launcher_version: ctx.launcherVersion,
     classpath,
     classpath_separator: ';',

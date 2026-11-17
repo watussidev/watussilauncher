@@ -5,7 +5,7 @@ import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
 import { log } from '../log';
 
-export const UA = 'WatussiLauncher/1.0';
+export const UA = 'VortexLauncher/1.0';
 
 export interface DownloadOpts {
   url: string;

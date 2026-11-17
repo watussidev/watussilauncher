@@ -1,6 +1,6 @@
 appId: com.watussi.launcher
-productName: Watussi Launcher
-copyright: Watussi
+productName: Vortex Launcher
+copyright: Vortex
 directories:
   output: dist
 files:
@@ -14,15 +14,15 @@ win:
   target:
     - target: nsis
       arch: [x64]
-  icon: assets/logos/logo-512.png
+  icon: assets/logos/vortex-512.png
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: Watussi Launcher
-  uninstallDisplayName: Watussi Launcher
+  shortcutName: Vortex Launcher
+  uninstallDisplayName: Vortex Launcher
   deleteAppDataOnUninstall: false
 publish:
   provider: github

@@ -51,7 +51,7 @@ export class GitHub {
   private async req(method: string, url: string, body?: any, headers: Record<string, string> = {}): Promise<any> {
     const res = await fetch(url.startsWith('http') ? url : API + url, {
       method,
-      headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'WatussiLauncher', ...headers },
+      headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'VortexLauncher', ...headers },
       body: body === undefined ? undefined : (Buffer.isBuffer(body) ? new Uint8Array(body) : JSON.stringify(body)),
     });
     if (res.status === 204) return null;
@@ -76,7 +76,7 @@ export class GitHub {
     const r = await this.getRelease(tag);
     if (r) return r;
     log.info('admin', `Creando release ${tag} (pre-release)`);
-    return this.req('POST', `/repos/${this.repo}/releases`, { tag_name: tag, name: `Modpack ${tag}`, prerelease: true, body: 'Modpack gestionado por Watussi Launcher. No borrar modpack.json.' });
+    return this.req('POST', `/repos/${this.repo}/releases`, { tag_name: tag, name: `Modpack ${tag}`, prerelease: true, body: 'Modpack gestionado por Vortex Launcher. No borrar modpack.json.' });
   }
 
   async upload(rel: Release, name: string, data: Buffer): Promise<{ id: number; name: string }> {

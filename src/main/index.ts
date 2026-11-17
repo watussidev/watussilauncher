@@ -382,8 +382,8 @@ function registerIpc(): void {
 function createIntro(bounds: Electron.Rectangle, onDone: () => void): void {
   const intro = new BrowserWindow({
     ...bounds, frame: false, transparent: true, resizable: false, show: false, hasShadow: false,
-    backgroundColor: '#00000000', title: 'Watussi Launcher',
-    icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'logo-512.png'),
+    backgroundColor: '#00000000', title: 'Vortex Launcher',
+    icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'vortex-512.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   let fired = false;
@@ -407,8 +407,8 @@ function createWindow(): void {
   createIntro(bounds, () => { introDone = true; reveal(); });
   win = new BrowserWindow({
     ...bounds, minWidth: 960, minHeight: 620, frame: false, show: false,
-    backgroundColor: '#0b0d12', title: 'Watussi Launcher',
-    icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'logo-512.png'),
+    backgroundColor: '#F3E7C9', title: 'Vortex Launcher',
+    icon: path.join(__dirname, '..', '..', 'assets', 'logos', 'vortex-512.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenu(null);
@@ -420,6 +420,8 @@ function createWindow(): void {
   win.loadFile(path.join(__dirname, '..', '..', 'src', 'renderer', 'index.html'));
 }
 
+// Renamed to Vortex: keep the old userData folder so the admin token and custom data location survive the update.
+if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Watussi Launcher'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { win?.restore(); win?.focus(); });
@@ -430,7 +432,7 @@ else {
     p = P(root);
     await ensureTree(root);
     initLog(p.logs);
-    log.info('launcher', `Watussi Launcher ${app.getVersion()} · datos en ${root}`);
+    log.info('launcher', `Vortex Launcher ${app.getVersion()} · datos en ${root}`);
     settings = loadSettings(p.launcherConfig);
     // v1.1 kept a single nick; reserved ones must be re-added with the password.
     if (!settings.accounts) settings.accounts = settings.nick && !isReserved(settings.nick) ? [settings.nick] : [];

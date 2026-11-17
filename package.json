@@ -1,10 +1,10 @@
 {
   "name": "watussi-launcher",
-  "productName": "Watussi Launcher",
-  "version": "1.2.0",
-  "description": "Launcher de Minecraft para el modpack Watussi",
+  "productName": "Vortex Launcher",
+  "version": "1.3.0",
+  "description": "Vortex Launcher, launcher de Minecraft",
   "main": "out/main/index.js",
-  "author": "Watussi",
+  "author": "Vortex",
   "license": "UNLICENSED",
   "scripts": {
     "build": "tsc -p tsconfig.json",

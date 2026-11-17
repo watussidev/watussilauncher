@@ -1,26 +1,24 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
 body { display: grid; place-items: center; }
 
-/* Part 1: a soft black circle; the W is drawn, held 2 s, then fades. */
+/* Part 1: a soft cream circle; the vortex spins in, holds 2 s, then fades. */
 .orb {
-  position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; transform: translate(-50%, -50%);
-  border-radius: 50%; background: radial-gradient(circle, #05060a 55%, #0b0d12 100%);
-  box-shadow: 0 0 60px 34px rgba(5, 6, 10, .85); filter: blur(4px);
+  position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; transform: translate(-50%, -50%);
+  border-radius: 50%; background: radial-gradient(circle, #FFF4EE 50%, #F3E7C9 100%);
+  box-shadow: 0 0 60px 30px rgba(243, 231, 201, .9), 0 0 0 1px rgba(46, 31, 44, .05); filter: blur(3px);
   animation: orb-in .55s cubic-bezier(.2, .8, .2, 1) both, grow .9s cubic-bezier(.7, 0, .2, 1) 3.95s forwards;
 }
-.w { position: relative; width: 130px; filter: drop-shadow(0 0 14px rgba(167, 139, 250, .55)); animation: w-out .4s ease 3.55s forwards; }
-.w path {
-  fill: none; stroke: url(#g); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 300; stroke-dashoffset: 300; animation: draw 1.15s cubic-bezier(.6, 0, .3, 1) .4s forwards;
-}
+.mark { position: relative; width: 280px; height: 280px; animation: mark-out .4s ease 3.55s forwards; }
+.sym { width: 100%; height: 100%; animation: spin-in 1.4s cubic-bezier(.16, .9, .25, 1) .3s both, drift 3s linear 1.7s; }
 
 @keyframes orb-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
-@keyframes draw { to { stroke-dashoffset: 0; } }
-@keyframes w-out { to { opacity: 0; transform: scale(.92); } }
+@keyframes spin-in { from { opacity: 0; transform: rotate(-300deg) scale(.2); filter: blur(6px); } to { opacity: 1; transform: rotate(0) scale(1); filter: blur(0); } }
+@keyframes drift { to { transform: rotate(40deg); } }
+@keyframes mark-out { to { opacity: 0; transform: scale(.88) rotate(25deg); } }
 /* Part 2: the circle opens into the launcher's window, ending in its exact background colour. */
 @keyframes grow {
   60% { border-radius: 22%; filter: blur(2px); }
-  to { width: 100vw; height: 100vh; border-radius: 0; filter: blur(0); box-shadow: none; background: #0b0d12; }
+  to { width: 100vw; height: 100vh; border-radius: 0; filter: blur(0); box-shadow: none; background: #F3E7C9; }
 }
 
-@media (prefers-reduced-motion: reduce) { .orb, .w, .w path { animation-duration: .01s !important; animation-delay: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { .orb, .mark, .sym { animation-duration: .01s !important; animation-delay: 0s !important; } }

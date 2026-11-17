@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://user-images.githubusercontent.com https://release-assets.githubusercontent.com; style-src 'self'; script-src 'self'" />
-  <title>Watussi Launcher</title>
+  <title>Vortex Launcher</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
   <div class="hero-bg" id="hero-bg"></div>
 
   <header class="titlebar">
-    <span class="tb-title">Watussi Launcher</span>
+    <span class="tb-title">Vortex Launcher</span>
     <div class="tb-btns">
       <button class="acct hidden" id="acct" title="Cuenta"><canvas id="acct-head" width="8" height="8"></canvas><span id="acct-name"></span><span class="chev">&#xE70D;</span></button>
       <button id="tb-min" aria-label="Minimizar">&#xE921;</button>
@@ -23,8 +23,8 @@
   <!-- Login (nickname) -->
   <section id="login" class="view hidden">
     <div class="card login-card enter">
-      <img class="login-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
-      <h1>Bienvenido a Watussi</h1>
+      <img class="login-logo" src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
+      <h1>Bienvenido a Vortex</h1>
       <p class="muted">Cuenta NoPremium (modo offline). Solo funciona en servidores que permitan ese modo.</p>
       <form id="login-form" autocomplete="off">
         <input id="nick" maxlength="16" placeholder="Tu nickname" spellcheck="false" aria-label="Nickname" />
@@ -37,7 +37,7 @@
 
   <section id="home" class="view hidden">
     <aside class="side enter">
-      <img class="side-logo" src="../../assets/logos/logo-512.png" alt="Watussi" />
+      <img class="side-logo" src="../../assets/logos/vortex-icon.svg" alt="Vortex" />
       <nav>
         <button class="nav active" data-go="catalog" title="Modpacks">&#xE80F;</button>
         <button class="nav" data-go="skin" title="Skin">&#xE77B;</button>
@@ -51,7 +51,7 @@
       <!-- Catalog -->
       <div id="page-catalog" class="page">
         <div class="page-head enter">
-          <div><p class="eyebrow">Watussi</p><h1>Modpacks</h1></div>
+          <div><p class="eyebrow">Vortex</p><h1>Modpacks</h1></div>
           <div class="row"><span class="small muted" id="cat-note"></span><button class="btn ghost" id="cat-refresh">Actualizar</button></div>
         </div>
         <div class="cards" id="cards"></div>
@@ -115,7 +115,7 @@
             <button class="btn ghost" id="logout">Cuentas…</button>
           </div>
           <div class="card">
-            <h3>Ubicación de .watussi</h3>
+            <h3>Carpeta de datos (.watussi)</h3>
             <p class="mono small" id="set-root"></p>
             <div class="row">
               <button class="btn ghost" id="change-root">Cambiar ubicación</button>
@@ -129,7 +129,7 @@
           </div>
           <div class="card">
             <h3>Acerca de</h3>
-            <p>Watussi Launcher <b id="set-ver"></b></p>
+            <p>Vortex Launcher <b id="set-ver"></b></p>
           </div>
         </div>
       </div>
