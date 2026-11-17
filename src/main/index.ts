@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { autoUpdater } from 'electron-updater';
 import { listSkins, addSkin, renameSkin, setSkinSlim, useSkin, removeSkin, reorderSkins, copySkinTo } from './skin';
-import { P, Paths, ensureTree, resolveRoot, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta, localInstances } from './paths';
+import { P, Paths, ensureTree, resolveRoot, DATA_DIR, writeRootPointer, instanceDir, ensureInstance, migrateLegacyInstance, readInstanceMeta, writeInstanceMeta, localInstances } from './paths';
 import { initLog, log } from './log';
 import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
@@ -303,12 +303,12 @@ function registerIpc(): void {
   ipcMain.handle('open', (_e, which: 'launcher' | 'logs') => shell.openPath(which === 'logs' ? p.logs : p.root));
   ipcMain.handle('root:change', async () => {
     if (busy || state.phase !== 'idle') return 'Espera a que termine la operación en curso.';
-    const r = await dialog.showOpenDialog(win!, { title: 'Elige dónde guardar .watussi', properties: ['openDirectory', 'createDirectory'] });
+    const r = await dialog.showOpenDialog(win!, { title: `Elige dónde guardar ${DATA_DIR}`, properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
-    const next = path.join(r.filePaths[0], '.watussi');
+    const next = path.join(r.filePaths[0], DATA_DIR);
     if (path.resolve(next) === path.resolve(p.root)) return null;
     if (path.resolve(next).startsWith(path.resolve(p.root) + path.sep)) return 'No puedes elegir una carpeta dentro de la actual.';
-    if (fs.existsSync(next) && fs.readdirSync(next).length && !fs.existsSync(path.join(next, 'instances'))) return 'Esa carpeta .watussi ya existe y no es del launcher.';
+    if (fs.existsSync(next) && fs.readdirSync(next).length && !fs.existsSync(path.join(next, 'instances'))) return `Esa carpeta ${DATA_DIR} ya existe y no es del launcher.`;
     busy = new AbortController(); // blocks play/repair during the copy
     push({ phase: 'busy', label: 'Copiando datos a la nueva ubicación…', done: 0, total: 0 });
     try {

@@ -82,13 +82,24 @@ export async function migrateLegacyInstance(root: string, id: string, tag: strin
   return true;
 }
 
-/** Default root: %APPDATA%\.watussi, overridable via pointer file in the app's own userData. */
+export const DATA_DIR = '.V O R T E X';
+const LEGACY_DATA_DIR = '.watussi';
+
+/**
+ * Default root: %APPDATA%\.V O R T E X, overridable via pointer file in the app's own userData.
+ * A pre-Vortex %APPDATA%\.watussi is renamed once so players keep their worlds and downloads.
+ */
 export function resolveRoot(appData: string, pointerFile: string): string {
   try {
     const { root } = JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
-    if (typeof root === 'string' && path.isAbsolute(root)) return root;
+    if (typeof root === 'string' && path.isAbsolute(root)) return root; // a folder the player chose stays as is
   } catch { /* no pointer yet */ }
-  return path.join(appData, '.watussi');
+  const root = path.join(appData, DATA_DIR);
+  const legacy = path.join(appData, LEGACY_DATA_DIR);
+  if (!fs.existsSync(root) && fs.existsSync(legacy)) {
+    try { fs.renameSync(legacy, root); } catch { return legacy; } // locked (game open?): keep using it, retry next start
+  }
+  return root;
 }
 
 export function writeRootPointer(pointerFile: string, root: string): void {

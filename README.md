@@ -4,7 +4,7 @@ Launcher de Minecraft (Windows 10/11 x64) para los modpacks de **Watussi**. Cuen
 
 ## Qué hace
 
-- **Carpeta propia** `%APPDATA%\.watussi` (cambiable en Ajustes). Nunca usa ni toca `.minecraft`.
+- **Carpeta propia** `%APPDATA%\.V O R T E X` (cambiable en Ajustes; una `.watussi` antigua se renombra sola). Nunca usa ni toca `.minecraft`.
 - **Cuenta offline**: nick de 3–16 caracteres `A-Z a-z 0-9 _`, UUID offline estándar (el mismo que calcula un servidor en `online-mode=false`). No hay login Microsoft ni tokens falsos.
 - **Java**: descarga Temurin JRE x64 de Adoptium (versión que pide Minecraft; 17 para 1.20.1) a `runtime/java/<versión>`, verifica SHA-256 y que `java -version` funcione.
 - **Minecraft**: versión, librerías, recursos y nativos desde Mojang, cada archivo verificado por SHA-1.
@@ -12,12 +12,12 @@ Launcher de Minecraft (Windows 10/11 x64) para los modpacks de **Watussi**. Cuen
 - **Modpack**: descarga solo lo que cambió, verifica SHA-256, prepara todo en una carpeta temporal antes de tocar la instancia y solo borra archivos que el propio modpack instaló antes. Mundos, capturas, `options.txt` y mods propios del jugador no se tocan.
 - **Varios modpacks**: catálogo con tarjetas; cada modpack tiene su instancia `instances/<id>/` independiente (mods, configs y mundos propios) y su propia versión de Minecraft/Forge/Java. Se comparten solo Java, librerías y recursos de Minecraft.
 - **Admin Panel** (botón ADMINISTRADOR, login con GitHub): crear, editar, publicar, despublicar y eliminar modpacks, portadas y archivos. Ver [docs/PUBLICAR-MODPACK.md](docs/PUBLICAR-MODPACK.md).
-- **Autoactualización del launcher**: con `electron-updater` desde los releases `v*` (independiente del modpack).
+- **Autoactualización del launcher**: aviso dentro del launcher cuando hay versión nueva en el release `Launcherupdate`, que se sube desde el Admin Panel (independiente del modpack).
 
-## Estructura de `.watussi`
+## Estructura de `.V O R T E X`
 
 ```
-.watussi/
+.V O R T E X/
 ├── launcher/{config,logs,cache}      ajustes, token admin cifrado, logs
 ├── instances/<id>/                    una carpeta por modpack (mods, config, saves, …)
 │   ├── instance.json                  id, tag, última partida
@@ -70,7 +70,7 @@ Los releases de modpacks deben seguir marcados como **pre-release** para que no 
 
 ## Logs
 
-`.watussi/launcher/logs/`: `launcher-AAAA-MM-DD.log` (descargas, Java, Forge, actualizador, login, inicio), `forge-install-*.log`, `minecraft-latest.log` (salida del juego).
+`.V O R T E X/launcher/logs/`: `launcher-AAAA-MM-DD.log` (descargas, Java, Forge, actualizador, login, inicio), `forge-install-*.log`, `minecraft-latest.log` (salida del juego).
 
 ## Seguridad
 

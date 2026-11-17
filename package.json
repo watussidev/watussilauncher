@@ -1,7 +1,7 @@
 {
   "name": "watussi-launcher",
   "productName": "Vortex Launcher",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Vortex Launcher, launcher de Minecraft",
   "main": "out/main/index.js",
   "author": "Vortex",
