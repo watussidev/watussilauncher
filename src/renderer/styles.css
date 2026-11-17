@@ -258,3 +258,4 @@ input, select, textarea { background: var(--panel-solid); }
 .upd-card .bar { margin-top: 14px; }
 .adm-launcher { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .adm-launcher .row { margin-top: 0; flex-wrap: nowrap; }
+select.ver { min-width: 130px; padding: 8px 10px; }

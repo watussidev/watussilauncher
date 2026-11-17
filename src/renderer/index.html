@@ -161,8 +161,11 @@
             <h3 class="sep">Archivos y versiones</h3>
             <div class="row">
               <label class="inline">Versión <input id="f-ver" class="short" placeholder="auto" /></label>
-              <label class="inline">Minecraft <input id="f-mc" class="short" /></label>
-              <label class="inline">Forge <input id="f-forge" class="short" /></label>
+              <label class="inline">Loader
+                <select id="f-loader"><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="fabric">Fabric</option><option value="quilt">Quilt</option><option value="vanilla">Vanilla (sin mods)</option></select>
+              </label>
+              <label class="inline">Minecraft <select id="f-mc" class="ver"></select></label>
+              <label class="inline" id="f-lv-wrap"><span id="f-lv-label">Forge</span> <select id="f-lv" class="ver"></select></label>
               <label class="inline">Java <input id="f-java" class="short" placeholder="auto" /></label>
             </div>
             <div class="row">

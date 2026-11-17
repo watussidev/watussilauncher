@@ -3,7 +3,7 @@ import { GitHub, publish, PublishPlan } from '../src/main/admin/publish';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const plan: PublishPlan = { next: { modpack: 'W', version: '1.0.1', minecraft: '1.20.1', forge: '47.4.18', files: [] }, uploads: [], added: [], replaced: [], removed: [] };
+const plan: PublishPlan = { next: { modpack: 'W', version: '1.0.1', minecraft: '1.20.1', loader: 'forge', loaderVersion: '47.4.18', forge: '47.4.18', files: [] }, uploads: [], added: [], replaced: [], removed: [] };
 
 function fakeGitHub(failManifestUpload: boolean) {
   const calls: string[] = [];

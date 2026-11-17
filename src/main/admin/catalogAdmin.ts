@@ -5,6 +5,7 @@ import { Catalog, CatalogEntry, CATALOG_PATH, validateCatalog, validateEntry, em
 import { fetchRemote, packSource } from '../modpack/manifest';
 import { fileHash, fetchJson } from '../net/download';
 import { log } from '../log';
+import { listVersions, LOADER_LABEL } from '../loaders/loaders';
 
 type GH = Pick<GitHub, 'getFile' | 'putFile' | 'ensureRelease' | 'getRelease' | 'upload' | 'deleteAsset' | 'deleteRelease' | 'deleteTag'>;
 
@@ -71,9 +72,9 @@ export async function checkPublishable(repo: string, entry: CatalogEntry): Promi
   catch (e) { throw new Error(`El manifiesto del modpack no es accesible o es inválido: ${e instanceof Error ? e.message : e}`); }
   const mc = await fetchJson<{ versions: { id: string }[] }>('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json');
   if (!mc.versions.some((v) => v.id === pack.minecraft)) throw new Error(`Minecraft ${pack.minecraft} no existe.`);
-  const coord = `${pack.minecraft}-${pack.forge}`;
-  const res = await fetch(`https://maven.minecraftforge.net/net/minecraftforge/forge/${coord}/forge-${coord}-installer.jar.sha1`, { method: 'HEAD' });
-  if (!res.ok) throw new Error(`Forge ${pack.forge} no existe para Minecraft ${pack.minecraft}.`);
+  if (pack.loader !== 'vanilla' && !(await listVersions(pack.loader, pack.minecraft)).includes(pack.loaderVersion)) {
+    throw new Error(`${LOADER_LABEL[pack.loader]} ${pack.loaderVersion} no existe para Minecraft ${pack.minecraft}.`);
+  }
 }
 
 export async function setPublished(gh: GH, repo: string, id: string, published: boolean): Promise<Catalog> {

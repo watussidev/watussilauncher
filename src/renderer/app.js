@@ -81,7 +81,7 @@ async function loadCatalog() {
     else if (!p.published) chips.append(el('span', 'chip draft', 'Borrador'));
     if (p.version) chips.append(el('span', 'chip', `v${p.version}`));
     if (p.minecraft) chips.append(el('span', 'chip', `MC ${p.minecraft}`));
-    if (p.forge) chips.append(el('span', 'chip', `Forge ${p.forge}`));
+    if (p.loader) chips.append(el('span', 'chip', loaderChip(p)));
     if (p.mods != null) chips.append(el('span', 'chip', `${p.mods} mods`));
     body.append(chips);
     const foot = el('div', 'foot');
@@ -118,7 +118,8 @@ function fillDetail() {
   const chips = $('d-chips'); chips.textContent = '';
   const s = statusOf(p);
   chips.append(el('span', 'chip ' + s.cls, p.installedVersion ? `${s.text} · v${p.installedVersion}` : s.text));
-  for (const [k, v] of [['Versión', p.version], ['Minecraft', p.minecraft], ['Forge', p.forge], ['Mods', p.mods]]) if (v != null) chips.append(el('span', 'chip', `${k} ${v}`));
+  for (const [k, v] of [['Versión', p.version], ['Minecraft', p.minecraft], ['Mods', p.mods]]) if (v != null) chips.append(el('span', 'chip', `${k} ${v}`));
+  if (p.loader) chips.append(el('span', 'chip', loaderChip(p)));
   $('hero-bg').style.backgroundImage = bg(p.image);
   $('hero-bg').classList.toggle('on', !!p.image && !$('page-detail').classList.contains('hidden'));
   $('d-open').disabled = !p.installedVersion;
@@ -326,7 +327,7 @@ function adminLoginResult(r) {
 
 // ---------- admin panel ----------
 let admPacks = []; let sel = null; let fileState = { current: null, adds: [], removes: new Set() };
-const filesDirty = () => fileState.adds.length > 0 || fileState.removes.size > 0 || (sel && ['f-ver', 'f-mc', 'f-forge', 'f-java'].some((id) => $(id).value.trim() !== ($(id).dataset.orig || '')));
+const filesDirty = () => fileState.adds.length > 0 || fileState.removes.size > 0 || (sel && ['f-ver', 'f-loader', 'f-mc', 'f-lv', 'f-java'].some((id) => $(id).value.trim() !== ($(id).dataset.orig || '')));
 const res = (r) => { $('adm-err').textContent = r && !r.ok ? r.error : ''; return r && r.ok; };
 
 async function adminLoad() {
@@ -360,8 +361,11 @@ async function fillEditor(p) {
   const f = await api.admin.files(p.id);
   fileState = { current: f.current, adds: [], removes: new Set() };
   const set = (id, v) => { $(id).value = v ?? ''; $(id).dataset.orig = v == null ? '' : String(v); };
-  set('f-ver', f.current?.version); set('f-mc', f.current?.minecraft || '1.20.1'); set('f-forge', f.current?.forge || '47.4.18'); set('f-java', f.current?.java);
-  if (!f.current) { $('f-mc').dataset.orig = ''; $('f-forge').dataset.orig = ''; }
+  set('f-ver', f.current?.version); set('f-java', f.current?.java);
+  // a pack with nothing published yet starts on Forge with the newest Minecraft; "orig" stays empty so it counts as a change
+  $('f-loader').value = f.current?.loader || 'forge'; $('f-loader').dataset.orig = f.current?.loader || '';
+  await loadMc(f.current?.minecraft); $('f-mc').dataset.orig = f.current?.minecraft || '';
+  await loadLv(f.current?.loaderVersion); $('f-lv').dataset.orig = f.current?.loaderVersion || '';
   renderFiles();
 }
 $('adm-new').onclick = () => { $('c-err').textContent = ''; $('mc-form').reset(); openModal('m-create'); };
@@ -415,7 +419,37 @@ function renderFiles() {
   }
   filesPreview();
 }
-const meta = () => ({ version: $('f-ver').value.trim() || undefined, minecraft: $('f-mc').value.trim(), forge: $('f-forge').value.trim(), java: $('f-java').value.trim() ? Number($('f-java').value) : null });
+const meta = () => ({ version: $('f-ver').value.trim() || undefined, minecraft: $('f-mc').value, loader: $('f-loader').value, loaderVersion: $('f-lv').value, java: $('f-java').value.trim() ? Number($('f-java').value) : null });
+
+// ---------- loader / Minecraft / loader-version pickers (lists come from the official APIs) ----------
+const LOADER_NAMES = { forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt', vanilla: 'Vanilla' };
+function loaderChip(p) { return p.loader === 'vanilla' ? 'Vanilla' : `${LOADER_NAMES[p.loader] || p.loader} ${p.loaderVersion}`; }
+/** Fills a <select>; a saved value missing from the list (e.g. an old version) is kept so nothing changes silently. */
+function fillSelect(s, list, value, emptyText) {
+  const vals = value && !list.includes(value) ? [value, ...list] : list;
+  s.replaceChildren(...(vals.length ? vals : ['']).map((v) => { const o = el('option', null, v || emptyText); o.value = v; return o; }));
+  s.value = value && vals.includes(value) ? value : (vals[0] ?? '');
+}
+let mcList = null;
+async function loadMc(value) {
+  if (!mcList) { const r = await api.admin.versions('minecraft'); if (r.ok) mcList = r.list; else $('adm-err').textContent = r.error; }
+  fillSelect($('f-mc'), mcList || [], value, 'Sin conexión');
+}
+let lvSeq = 0;
+async function loadLv(value) {
+  const seq = ++lvSeq; const loader = $('f-loader').value; const mc = $('f-mc').value;
+  $('f-lv-wrap').classList.toggle('hidden', loader === 'vanilla');
+  $('f-lv-label').textContent = LOADER_NAMES[loader];
+  if (loader === 'vanilla') { fillSelect($('f-lv'), [], '', ''); return; }
+  $('f-lv').disabled = true; fillSelect($('f-lv'), [], '', 'Cargando…');
+  const r = await api.admin.versions(loader, mc);
+  if (seq !== lvSeq) return; // a newer loader/MC choice is already loading
+  $('f-lv').disabled = false;
+  fillSelect($('f-lv'), r.ok ? r.list : [], value, r.ok ? `No hay ${LOADER_NAMES[loader]} para ${mc}` : 'Error al cargar');
+}
+$('f-loader').onchange = () => loadLv(null).then(filesPreview);
+$('f-mc').onchange = () => loadLv(null).then(filesPreview);
+$('f-lv').onchange = filesPreview;
 let previewSeq = 0;
 async function filesPreview() {
   const seq = ++previewSeq;
@@ -427,7 +461,7 @@ async function filesPreview() {
   $('f-summary').textContent = `Versión ${r.version}: ${r.added.length} nuevos · ${r.replaced.length} reemplazados · ${r.removed.length} eliminados`;
   $('f-publish').disabled = st?.phase !== 'idle';
 }
-['f-ver', 'f-mc', 'f-forge', 'f-java'].forEach((id) => ($(id).oninput = filesPreview));
+['f-ver', 'f-java'].forEach((id) => ($(id).oninput = filesPreview));
 const addPaths = (paths) => {
   const folder = $('f-folder').value;
   for (const p of paths) {

@@ -2,9 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { download, downloadMany, fileHash, fetchJson, DownloadOpts } from '../net/download';
 import { log } from '../log';
+import { Loader, isLoader, LOADER_LABEL } from '../loaders/loaders';
 
 export interface ModFile { path: string; asset: string; sha256: string; size: number; }
-export interface Modpack { modpack: string; version: string; minecraft: string; forge: string; java?: number; files: ModFile[]; }
+/** `forge` is kept only for Forge packs, so launchers older than 1.6 can still read them. */
+export interface Modpack { modpack: string; version: string; minecraft: string; loader: Loader; loaderVersion: string; forge?: string; java?: number; files: ModFile[]; }
 
 export const ALLOWED_DIRS = ['mods', 'config', 'resourcepacks', 'shaderpacks', 'defaultconfigs', 'kubejs'];
 const SEGMENT_RE = /^[A-Za-z0-9._\-+ ()[\]]+$/;
@@ -30,9 +32,13 @@ export function assetName(p: string): string {
 
 export function validateModpack(x: any): Modpack {
   if (!x || typeof x !== 'object') throw new Error('Manifiesto inválido');
-  for (const k of ['modpack', 'version', 'minecraft', 'forge']) if (typeof x[k] !== 'string' || !x[k]) throw new Error(`Manifiesto sin "${k}"`);
+  for (const k of ['modpack', 'version', 'minecraft']) if (typeof x[k] !== 'string' || !x[k]) throw new Error(`Manifiesto sin "${k}"`);
   if (!/^\d+\.\d+(\.\d+)?$/.test(x.minecraft)) throw new Error('Versión de Minecraft inválida');
-  if (!/^[\d.]+$/.test(x.forge)) throw new Error('Versión de Forge inválida');
+  // manifests from before multi-loader support only have "forge"
+  const loader: Loader = x.loader === undefined && typeof x.forge === 'string' ? 'forge' : x.loader;
+  if (!isLoader(loader)) throw new Error(`Loader desconocido: ${x.loader}`);
+  const loaderVersion = loader === 'vanilla' ? '' : (x.loaderVersion ?? x.forge);
+  if (loader !== 'vanilla' && (typeof loaderVersion !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$/.test(loaderVersion))) throw new Error(`Versión de ${LOADER_LABEL[loader]} inválida`);
   if (!Array.isArray(x.files)) throw new Error('Manifiesto sin lista de archivos');
   const seen = new Set<string>();
   const assets = new Set<string>();
@@ -48,7 +54,7 @@ export function validateModpack(x: any): Modpack {
     if (!Number.isInteger(f.size) || f.size < 0) throw new Error(`Tamaño inválido en ${p}`);
     return { path: p, asset: f.asset, sha256: f.sha256.toLowerCase(), size: f.size };
   });
-  const out: Modpack = { modpack: x.modpack, version: x.version, minecraft: x.minecraft, forge: x.forge, files };
+  const out: Modpack = { modpack: x.modpack, version: x.version, minecraft: x.minecraft, loader, loaderVersion, ...(loader === 'forge' ? { forge: loaderVersion } : {}), files };
   if (x.java != null && x.java !== '') {
     const j = Number(x.java);
     if (!Number.isInteger(j) || j < 8 || j > 99) throw new Error('Versión de Java inválida');

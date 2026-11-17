@@ -13,7 +13,7 @@ import { clampRam, totalRamMb, MIN_RAM_MB } from './system';
 import { syncModpack, prepareGame, gameArgv, friendly, javaSummary } from './pipeline';
 import { readInstalled, fetchRemote, packSource, Modpack } from './modpack/manifest';
 import { Catalog, CatalogEntry, fetchCatalog, emptyCatalog, validateCatalog } from './catalog/catalog';
-import { forgeVersionId } from './forge/forge';
+import { loaderVersionId, listVersions, isLoader } from './loaders/loaders';
 import { versionJsonPath } from './minecraft/install';
 import { launchGame } from './launch/launch';
 import { GitHub, buildPublish, publish, AddFile, PackMeta } from './admin/publish';
@@ -123,7 +123,8 @@ function cardFor(m: CatalogEntry) {
     ...m,
     version: pack?.version ?? null,
     minecraft: pack?.minecraft ?? null,
-    forge: pack?.forge ?? null,
+    loader: pack?.loader ?? null,
+    loaderVersion: pack?.loaderVersion ?? null,
     mods: pack ? pack.files.filter((f) => f.path.startsWith('mods/')).length : null,
     installedVersion: local?.version ?? null,
     available: !!r,
@@ -188,8 +189,8 @@ async function repair(id: string): Promise<void> {
   await run('Reparando instalación', id, async (signal) => {
     const m = entry(id);
     const pack = readInstalled(instanceDir(p.root, id)) ?? (await fetchRemote(packSource(CFG.repo, m), signal));
-    // force Forge re-install; libraries, assets and modpack files get re-hashed by the normal path
-    fs.rmSync(versionJsonPath(p, forgeVersionId(pack.minecraft, pack.forge)), { force: true });
+    // force the loader re-install; libraries, assets and modpack files get re-hashed by the normal path
+    if (pack.loader !== 'vanilla') fs.rmSync(versionJsonPath(p, loaderVersionId(pack.loader, pack.minecraft, pack.loaderVersion)), { force: true });
     await installPack(id, signal);
     push({ label: 'Instalación reparada' });
   });
@@ -252,6 +253,15 @@ function registerIpc(): void {
     updDownloading = true;
     autoUpdater.downloadUpdate().catch(() => { /* reported via 'error' */ });
     return null;
+  });
+  const verCache = new Map<string, { at: number; list: string[] }>();
+  ipcMain.handle('admin:versions', async (_e, kind: string, mc: string) => {
+    if (kind !== 'minecraft' && !isLoader(kind)) return { ok: false, error: 'Tipo desconocido' };
+    const key = `${kind}|${mc ?? ''}`;
+    const hit = verCache.get(key);
+    if (hit && Date.now() - hit.at < 600_000) return { ok: true, list: hit.list };
+    try { const list = await listVersions(kind, String(mc ?? '')); verCache.set(key, { at: Date.now(), list }); return { ok: true, list }; }
+    catch (e) { return { ok: false, error: friendly(e, 'admin') }; }
   });
   ipcMain.handle('admin:launcherPick', async () => {
     const r = await dialog.showOpenDialog(win!, { title: 'Instalador del launcher (carpeta dist)', filters: [{ name: 'Instalador', extensions: ['exe'] }], properties: ['openFile'] });
@@ -499,6 +509,7 @@ else {
     if (!app.isPackaged && process.env.WATUSSI_SHOT) {
       // dev only: screenshot after the intro so UI can be checked headlessly
       setTimeout(async () => {
+        if (process.env.WATUSSI_SHOT_EVAL) { await win!.webContents.executeJavaScript(process.env.WATUSSI_SHOT_EVAL); await new Promise((r) => setTimeout(r, 4000)); }
         const click = process.env.WATUSSI_SHOT_CLICK; // comma-separated element ids to click first
         for (const id of click ? click.split(',') : []) {
           await win!.webContents.executeJavaScript(`document.getElementById(${JSON.stringify(id)})?.click()`);

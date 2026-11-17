@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('api', {
     preview: call('admin:preview'),
     publishFiles: call('admin:publishFiles'),
     launcherPick: call('admin:launcherPick'),
+    versions: call('admin:versions'),
     launcherPublish: call('admin:launcherPublish'),
     onResult: (fn: (r: unknown) => void) => { ipcRenderer.on('admin:result', (_e, r) => fn(r)); },
   },

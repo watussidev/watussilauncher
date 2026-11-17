@@ -29,7 +29,9 @@ function flatten(args: any[] | undefined): string[] {
 
 export function buildArgs(child: VersionJson, parent: VersionJson, ctx: LaunchCtx): { mainClass: string; jvm: string[]; game: string[] } {
   // classpath: child (Forge) libs first, then parent libs not overridden, then the vanilla client jar
-  const childLibs = child.libraries.filter((l) => ruleAllows(l.rules));
+  // vanilla (no loader): child and parent are the same profile, so only the parent's libs and args apply
+  const own = child.id === parent.id;
+  const childLibs = own ? [] : child.libraries.filter((l) => ruleAllows(l.rules));
   const childKeys = new Set(childLibs.map((l) => libKey(l.name)));
   const parentLibs: Library[] = parent.libraries.filter((l) => !childKeys.has(libKey(l.name)));
   const cp = [
@@ -62,10 +64,10 @@ export function buildArgs(child: VersionJson, parent: VersionJson, ctx: LaunchCt
   };
   const sub = (s: string) => s.replace(/\$\{([a-z_]+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 
-  const jvm = [`-Xmx${ctx.ramMb}M`, `-Xms${Math.min(1024, ctx.ramMb)}M`, ...flatten(parent.arguments?.jvm), ...flatten(child.arguments?.jvm)].map(sub);
+  const jvm = [`-Xmx${ctx.ramMb}M`, `-Xms${Math.min(1024, ctx.ramMb)}M`, ...flatten(parent.arguments?.jvm), ...(own ? [] : flatten(child.arguments?.jvm))].map(sub);
   const logging = parent.logging?.client;
   if (logging) jvm.push(logging.argument.replace('${path}', path.join(ctx.assetsDir, 'log_configs', logging.file.id)));
-  const game = [...flatten(parent.arguments?.game), ...flatten(child.arguments?.game)].map(sub);
+  const game = [...flatten(parent.arguments?.game), ...(own ? [] : flatten(child.arguments?.game))].map(sub);
   const unresolved = [...jvm, ...game].find((a) => /\$\{/.test(a));
   if (unresolved) throw new Error(`Argumento sin resolver: ${unresolved}`);
   return { mainClass: child.mainClass, jvm, game };

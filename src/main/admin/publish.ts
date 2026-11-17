@@ -12,7 +12,7 @@ export function bumpPatch(v: string): string {
   return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : '1.0.0';
 }
 
-export interface PackMeta { minecraft: string; forge: string; name?: string; version?: string; java?: number | null; }
+export interface PackMeta { minecraft: string; loader: string; loaderVersion: string; name?: string; version?: string; java?: number | null; }
 
 /** Content-addressed asset names: a new file never overwrites an asset an older modpack.json still points to. */
 export async function buildPublish(current: Modpack | null, adds: AddFile[], removes: string[], meta: PackMeta): Promise<PublishPlan> {
@@ -35,7 +35,7 @@ export async function buildPublish(current: Modpack | null, adds: AddFile[], rem
   const next = validateModpack({
     modpack: meta.name ?? current?.modpack ?? 'Watussi',
     version: meta.version?.trim() || (current ? bumpPatch(current.version) : '1.0.0'),
-    minecraft: meta.minecraft, forge: meta.forge, java: meta.java ?? undefined,
+    minecraft: meta.minecraft, loader: meta.loader, loaderVersion: meta.loaderVersion, java: meta.java ?? undefined,
     files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)),
   });
   return { next, uploads, added, replaced, removed };

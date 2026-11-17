@@ -10,7 +10,7 @@ const tmpFile = (c: string) => { const f = path.join(fs.mkdtempSync(path.join(os
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const cur = validateModpack({ modpack: 'Watussi', version: '1.0.3', minecraft: '1.20.1', forge: '47.4.18',
   files: [{ path: 'mods/old.jar', asset: 'x-mods__old.jar', sha256: sha('O'), size: 1 }] });
-const meta = { minecraft: '1.20.1', forge: '47.4.18' };
+const meta = { minecraft: '1.20.1', loader: 'forge', loaderVersion: '47.4.18' };
 
 describe('buildPublish', () => {
   it('añade con hash y sube versión', async () => {

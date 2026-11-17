@@ -8,7 +8,7 @@ import { log } from '../log';
 
 export function forgeVersionId(mc: string, forge: string): string { return `${mc}-forge-${forge}`; }
 
-function mavenPath(name: string): string {
+export function mavenPath(name: string): string {
   const [g, a, v, cls] = name.split(':');
   const [ver, ext = 'jar'] = v.split('@');
   return [...g.split('.'), a, ver, `${a}-${ver}${cls ? '-' + cls.split('@')[0] : ''}.${ext}`].join('/');
@@ -33,26 +33,40 @@ function mcAtLeast(mc: string, major: number, minor: number): boolean {
 }
 
 /** Installs Forge with its official installer in headless client mode, using the managed JRE. */
-export async function ensureForge(mc: string, forge: string, p: Paths, javaExe: string, o: { signal?: AbortSignal; onLog?: (l: string) => void } = {}): Promise<string> {
+export async function ensureForge(mc: string, forge: string, p: Paths, javaExe: string, o: InstallOpts = {}): Promise<string> {
   const id = forgeVersionId(mc, forge);
   if (isForgeInstalled(p, id)) return id;
-  // shortcut: installers before 1.13 have no --installClient; spec targets 1.20.1, add legacy path if ever needed
+  // shortcut: installers before 1.13 have no --installClient; add a legacy path if a pack ever needs it
   if (!mcAtLeast(mc, 13, 0)) throw new Error(`Forge para Minecraft ${mc} no está soportado (requiere 1.13 o superior)`);
-
   const coord = `${mc}-${forge}`;
-  const base = `https://maven.minecraftforge.net/net/minecraftforge/forge/${coord}/forge-${coord}-installer.jar`;
-  const installer = path.join(p.downloads, `forge-${coord}-installer.jar`);
-  const shaRes = await fetch(base + '.sha1', { signal: o.signal });
-  if (!shaRes.ok) throw new Error(`No existe Forge ${forge} para Minecraft ${mc}`);
+  return runInstaller(`https://maven.minecraftforge.net/net/minecraftforge/forge/${coord}/forge-${coord}-installer.jar`, id, `Forge ${coord}`, `forge-install-${coord}.log`, p, javaExe, o);
+}
+
+export const neoForgeVersionId = (v: string) => `neoforge-${v}`;
+
+/** NeoForge (Minecraft 1.20.2+) ships the same headless installer as Forge. */
+export async function ensureNeoForge(v: string, p: Paths, javaExe: string, o: InstallOpts = {}): Promise<string> {
+  const id = neoForgeVersionId(v);
+  if (isForgeInstalled(p, id)) return id;
+  return runInstaller(`https://maven.neoforged.net/releases/net/neoforged/neoforge/${v}/neoforge-${v}-installer.jar`, id, `NeoForge ${v}`, `neoforge-install-${v}.log`, p, javaExe, o);
+}
+
+export interface InstallOpts { signal?: AbortSignal; onLog?: (l: string) => void }
+
+/** Downloads an installer (checked against its Maven .sha1) and runs it with --installClient into the shared folder. */
+async function runInstaller(url: string, id: string, label: string, logName: string, p: Paths, javaExe: string, o: InstallOpts): Promise<string> {
+  const installer = path.join(p.downloads, path.basename(url));
+  const shaRes = await fetch(url + '.sha1', { signal: o.signal });
+  if (!shaRes.ok) throw new Error(`No existe ${label}`);
   const sha1 = (await shaRes.text()).trim().slice(0, 40);
-  await download({ url: base, dest: installer, sha1, signal: o.signal });
+  await download({ url, dest: installer, sha1, signal: o.signal });
 
   const profiles = path.join(p.shared, 'launcher_profiles.json');
   if (!fs.existsSync(profiles)) fs.writeFileSync(profiles, JSON.stringify({ profiles: {} }));
 
-  log.info('forge', `Ejecutando instalador Forge ${coord}`);
+  log.info('forge', `Ejecutando instalador ${label}`);
   const java = javaExe.replace(/javaw\.exe$/i, 'java.exe');
-  const logFile = fs.createWriteStream(path.join(p.logs, `forge-install-${coord}.log`));
+  const logFile = fs.createWriteStream(path.join(p.logs, logName));
   const code = await new Promise<number>((res, rej) => {
     const cp = spawn(java, ['-jar', installer, '--installClient', p.shared], { cwd: p.shared, windowsHide: true, signal: o.signal });
     const onData = (b: Buffer) => { logFile.write(b); const s = b.toString().trim(); if (s) o.onLog?.(s.split('\n').pop()!); };
@@ -60,11 +74,8 @@ export async function ensureForge(mc: string, forge: string, p: Paths, javaExe: 
     cp.on('error', rej); cp.on('close', (c) => res(c ?? -1));
   });
   logFile.end();
-  if (code !== 0 || !isForgeInstalled(p, id)) {
-    throw new Error(`La instalación de Forge falló (código ${code}). Revisa forge-install-${coord}.log`);
-  }
+  if (code !== 0 || !isForgeInstalled(p, id)) throw new Error(`La instalación de ${label} falló (código ${code}). Revisa ${logName}`);
   await fs.promises.rm(installer, { force: true });
-  log.info('forge', `Forge ${id} instalado`);
+  log.info('forge', `${label} instalado (${id})`);
   return id;
 }
-

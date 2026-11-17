@@ -3,7 +3,7 @@ import path from 'path';
 import { Paths } from './paths';
 import { ensureJava, javaHome, javaInfo } from './java/java';
 import { installVanilla, readVersion, nativesDir } from './minecraft/install';
-import { ensureForge } from './forge/forge';
+import { ensureLoader, LOADER_LABEL } from './loaders/loaders';
 import { fetchRemote, planUpdate, applyUpdate, readInstalled, Modpack, PackSource } from './modpack/manifest';
 import { buildArgs } from './launch/args';
 import { isAbort } from './net/download';
@@ -40,13 +40,14 @@ export async function syncModpack(instDir: string, src: PackSource, signal: Abor
   return { pack: remote, changed };
 }
 
-/** Java + Minecraft + Forge for the given pack; idempotent and shared across instances. */
-export async function prepareGame(p: Paths, pack: Pick<Modpack, 'minecraft' | 'forge' | 'java'>, signal: AbortSignal, onProgress: Progress): Promise<{ javaExe: string; versionId: string }> {
+/** Java + Minecraft + mod loader for the given pack; idempotent and shared across instances. */
+export async function prepareGame(p: Paths, pack: Pick<Modpack, 'minecraft' | 'loader' | 'loaderVersion' | 'java'>, signal: AbortSignal, onProgress: Progress): Promise<{ javaExe: string; versionId: string }> {
   const vanilla = await installVanilla(pack.minecraft, p, { signal, onProgress });
   const major = pack.java ?? vanilla.javaVersion?.majorVersion ?? 17;
   const javaExe = await ensureJava(major, p.runtimeJava, p.downloads, { signal, onProgress: (d, t) => onProgress(`Descargando Java ${major}`, d, t) });
-  onProgress('Instalando Forge', 0, 0);
-  const versionId = await ensureForge(pack.minecraft, pack.forge, p, javaExe, { signal, onLog: (l) => onProgress(`Instalando Forge: ${l.slice(0, 60)}`, 0, 0) });
+  const name = LOADER_LABEL[pack.loader];
+  onProgress(`Instalando ${name}`, 0, 0);
+  const versionId = await ensureLoader(pack.loader, pack.minecraft, pack.loaderVersion, p, javaExe, { signal, onLog: (l) => onProgress(`Instalando ${name}: ${l.slice(0, 60)}`, 0, 0) });
   return { javaExe, versionId };
 }
 
