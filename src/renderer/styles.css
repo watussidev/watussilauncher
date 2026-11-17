@@ -249,3 +249,12 @@ input, select, textarea { background: var(--panel-solid); }
   --btn-a: #F3E7C9; --btn-b: #FFF4EE; --btn-text: #2E1F2C; --cover-a: #3f2d3c; --cover-b: #241822; --text-2: #d9cdb3;
 }
 .tb-btns .theme { font-size: 13px; }
+
+/* launcher update popup + admin card */
+.upd-card { text-align: center; }
+.upd-logo { width: 64px; margin: 4px auto 10px; display: block; animation: spin-slow 6s linear infinite; }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.upd-card .row { justify-content: center; }
+.upd-card .bar { margin-top: 14px; }
+.adm-launcher { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.adm-launcher .row { margin-top: 0; flex-wrap: nowrap; }

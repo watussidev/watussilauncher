@@ -8,6 +8,7 @@ import { initLog, log } from './log';
 import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
 import { canUseNick, isReserved } from './auth/accounts';
+import { LAUNCHER_TAG, readInstallerBundle, publishLauncherUpdate } from './admin/launcherRelease';
 import { clampRam, totalRamMb, MIN_RAM_MB } from './system';
 import { syncModpack, prepareGame, gameArgv, friendly, javaSummary } from './pipeline';
 import { readInstalled, fetchRemote, packSource, Modpack } from './modpack/manifest';
@@ -245,6 +246,21 @@ function registerIpc(): void {
   ipcMain.handle('catalog', () => ({ packs: playerEntries().map(cardFor), lastPack: settings.lastPack ?? null }));
   ipcMain.handle('catalog:refresh', () => run('Actualizando catálogo', null, () => refreshCatalog()));
   ipcMain.handle('nick:validate', (_e, n: string) => validateNick(String(n)));
+  ipcMain.handle('update:download', async () => {
+    if (busy || state.phase !== 'idle') return 'Espera a que termine la operación en curso.';
+    if (!app.isPackaged) return 'Solo disponible en el launcher instalado.';
+    updDownloading = true;
+    autoUpdater.downloadUpdate().catch(() => { /* reported via 'error' */ });
+    return null;
+  });
+  ipcMain.handle('admin:launcherPick', async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Instalador del launcher (carpeta dist)', filters: [{ name: 'Instalador', extensions: ['exe'] }], properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    try { const b = await readInstallerBundle(r.filePaths[0]); return { ok: true, path: b.exe, version: b.version, current: app.getVersion() }; }
+    catch (e) { return { ok: false, error: friendly(e, 'admin') }; }
+  });
+  ipcMain.handle('admin:launcherPublish', (_e, exe: string) => adminCall('Publicando actualización del launcher', async (g) =>
+    publishLauncherUpdate(g, await readInstallerBundle(String(exe)), progress)));
   ipcMain.handle('theme:get', () => theme());
   ipcMain.handle('theme:set', (_e, t: string) => {
     settings.theme = t === 'dark' ? 'dark' : 'light'; saveSettings(p.launcherConfig, settings);
@@ -384,6 +400,29 @@ function registerIpc(): void {
   }));
 }
 
+// ---------- launcher self-update (feed: the Launcherupdate release, published from the Admin Panel) ----------
+let updDownloading = false;
+const sendUpdate = (u: Record<string, unknown>) => win?.webContents.send('update', u);
+function setupSelfUpdate(): void {
+  autoUpdater.setFeedURL({ provider: 'generic', url: `https://github.com/${CFG.repo}/releases/download/${LAUNCHER_TAG}` });
+  autoUpdater.autoDownload = false; // the player confirms in the popup
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on('update-available', (i) => { log.info('selfupdate', `Actualización disponible: ${i.version}`); sendUpdate({ state: 'available', version: i.version }); });
+  autoUpdater.on('download-progress', (pr) => sendUpdate({ state: 'downloading', percent: pr.percent }));
+  autoUpdater.on('update-downloaded', () => {
+    sendUpdate({ state: 'installing' });
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 900); // silent install, then reopen
+  });
+  autoUpdater.on('error', (e) => {
+    log.warn('selfupdate', 'Autoactualización del launcher falló', e);
+    // a failed background check stays silent; only a download the player started reports back
+    if (updDownloading) { updDownloading = false; sendUpdate({ state: 'error', error: 'No se pudo descargar la actualización. Revisa tu conexión e inténtalo otra vez.' }); }
+  });
+  const check = () => autoUpdater.checkForUpdates().catch(() => { /* logged above */ });
+  check();
+  setInterval(check, 4 * 3600_000);
+}
+
 /** Transparent window, same bounds as the launcher, that plays the intro; the launcher appears once it ends. */
 const BG = { light: '#F3E7C9', dark: '#2E1F2C' } as const;
 const theme = (): 'light' | 'dark' => (settings.theme === 'dark' ? 'dark' : 'light');
@@ -468,11 +507,9 @@ else {
         fs.writeFileSync(process.env.WATUSSI_SHOT!, (await win!.webContents.capturePage()).toPNG());
       }, Number(process.env.WATUSSI_SHOT_MS ?? 3500));
     }
-    if (app.isPackaged) {
-      autoUpdater.allowPrerelease = false; // modpacks live in pre-releases; launcher versions are v* releases
-      autoUpdater.on('error', (e) => log.warn('selfupdate', 'Autoactualización del launcher falló', e));
-      autoUpdater.checkForUpdatesAndNotify().catch(() => { /* logged above */ });
-    }
+    if (app.isPackaged) setupSelfUpdate();
+    // dev only: show the update popup without a real release
+    if (!app.isPackaged && process.env.WATUSSI_FAKE_UPDATE) win!.webContents.once('did-finish-load', () => sendUpdate({ state: 'available', version: process.env.WATUSSI_FAKE_UPDATE }));
   });
   app.on('window-all-closed', () => app.quit());
 }

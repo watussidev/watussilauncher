@@ -142,6 +142,10 @@
           <div class="row"><button class="btn primary" id="adm-new">Crear modpack</button><button class="btn ghost" id="adm-logout">CERRAR SESIÓN</button></div>
         </div>
         <div class="err" id="adm-err"></div>
+        <div class="card adm-launcher">
+          <div><h3>Actualización del launcher</h3><p class="small muted">Sube el instalador <b>.exe</b> de la carpeta <span class="mono">dist</span> (junto a su latest.yml). Se publica en el release <b>Launcherupdate</b> y a los jugadores les aparece un aviso para actualizar.</p></div>
+          <div class="row"><span class="small" id="lu-info"></span><button class="btn ghost" id="lu-pick">Elegir instalador…</button><button class="btn primary" id="lu-publish" disabled>Publicar actualización</button></div>
+        </div>
         <div class="adm-layout">
           <div class="adm-list" id="adm-list"></div>
           <div class="adm-edit card hidden" id="adm-edit">
@@ -200,6 +204,18 @@
       </details>
       <div class="err" id="ml-err" role="alert"></div>
       <button class="btn ghost wide" id="ml-close">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Launcher update modal -->
+  <div class="modal hidden" id="m-update" role="dialog" aria-modal="true" aria-labelledby="mu-title">
+    <div class="modal-card upd-card">
+      <img class="upd-logo" data-logo src="../../assets/logos/vortex-icon.svg" alt="" />
+      <h2 id="mu-title">Nueva versión disponible</h2>
+      <p class="small muted" id="mu-text"></p>
+      <div class="bar hidden" id="mu-bar-wrap"><div id="mu-bar"></div></div>
+      <div class="err" id="mu-err" role="alert"></div>
+      <div class="row" id="mu-actions"><button class="btn primary" id="mu-go">ACTUALIZAR AHORA</button><button class="btn ghost" id="mu-later">Más tarde</button></div>
     </div>
   </div>
 

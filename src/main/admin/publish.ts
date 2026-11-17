@@ -60,6 +60,19 @@ export class GitHub {
     return text ? JSON.parse(text) : null;
   }
 
+  async createRelease(tag: string, name: string, body: string): Promise<Release> {
+    return this.req('POST', `/repos/${this.repo}/releases`, { tag_name: tag, name, prerelease: true, body });
+  }
+
+  /** Raw bytes of a release asset (works for private repos too, unlike the browser download URL). */
+  async download(assetId: number): Promise<Buffer> {
+    const res = await fetch(`${API}/repos/${this.repo}/releases/assets/${assetId}`, {
+      headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/octet-stream', 'User-Agent': 'VortexLauncher' },
+    });
+    if (!res.ok) { const e: any = new Error(`GitHub ${res.status}`); e.status = res.status; throw e; }
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   /** Confirms the token can push to the repo. */
   async checkAccess(): Promise<string> {
     const r = await this.req('GET', `/repos/${this.repo}`);

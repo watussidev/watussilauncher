@@ -452,3 +452,46 @@ $('f-publish').onclick = async () => {
   const { lastPack } = await api.catalog();
   if (lastPack && packs.some((p) => p.id === lastPack)) openDetail(lastPack);
 })();
+
+// ---------- launcher self-update popup ----------
+let updVersion = null;
+function updView(text, { bar = null, actions = true, err = '' } = {}) {
+  $('mu-text').textContent = text;
+  $('mu-bar-wrap').classList.toggle('hidden', bar === null);
+  if (bar !== null) $('mu-bar').style.width = bar.toFixed(1) + '%';
+  $('mu-actions').classList.toggle('hidden', !actions);
+  $('mu-err').textContent = err;
+}
+api.update.on(async (u) => {
+  if (u.state === 'available') {
+    updVersion = u.version;
+    info ??= await api.info();
+    updView(`Vortex Launcher ${u.version} ya está listo (tienes la ${info.launcherVersion}). Se descarga, se instala y el launcher se vuelve a abrir solo.`);
+    openModal('m-update');
+  } else if (u.state === 'downloading') updView(`Descargando ${updVersion}… ${Math.floor(u.percent)}%`, { bar: u.percent, actions: false });
+  else if (u.state === 'installing') updView('Instalando… el launcher se reiniciará en un momento.', { bar: 100, actions: false });
+  else if (u.state === 'error') updView(`Vortex Launcher ${updVersion}`, { err: u.error });
+});
+$('mu-go').onclick = async () => {
+  const err = await api.update.download();
+  if (err) updView($('mu-text').textContent, { err }); else updView(`Descargando ${updVersion}…`, { bar: 0, actions: false });
+};
+$('mu-later').onclick = () => closeModal('m-update');
+
+// ---------- admin: publish a launcher update ----------
+let luPath = null;
+$('lu-pick').onclick = async () => {
+  const r = await api.admin.launcherPick();
+  if (!r) return;
+  luPath = r.ok ? r.path : null;
+  $('lu-publish').disabled = !r.ok;
+  $('lu-info').textContent = r.ok ? `Versión ${r.version} (instalada: ${r.current})` : '';
+  $('adm-err').textContent = r.ok ? '' : r.error;
+};
+$('lu-publish').onclick = async () => {
+  if (!luPath || !confirm(`¿Publicar ${$('lu-info').textContent.split(' (')[0]} del launcher? Todos los jugadores verán el aviso para actualizar.`)) return;
+  $('lu-publish').disabled = true;
+  const r = await api.admin.launcherPublish(luPath);
+  $('adm-err').textContent = r.ok ? '' : r.error;
+  if (r.ok) { $('lu-info').textContent = `Publicada la versión ${r.value} ✓`; luPath = null; } else $('lu-publish').disabled = false;
+};

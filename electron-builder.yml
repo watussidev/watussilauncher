@@ -15,6 +15,8 @@ win:
     - target: nsis
       arch: [x64]
   icon: assets/logos/vortex-512.png
+  # no spaces: the file name on disk must equal the url in latest.yml (admin uploads it as-is)
+  artifactName: VortexLauncher-Setup-${version}.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -24,8 +26,7 @@ nsis:
   shortcutName: Vortex Launcher
   uninstallDisplayName: Vortex Launcher
   deleteAppDataOnUninstall: false
+# Launcher updates live in the "Launcherupdate" release, uploaded from the Admin Panel.
 publish:
-  provider: github
-  owner: watussidev
-  repo: watussilauncher
-  releaseType: release
+  provider: generic
+  url: https://github.com/watussidev/watussilauncher/releases/download/Launcherupdate
