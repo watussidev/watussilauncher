@@ -9,11 +9,12 @@ import { loadSettings, saveSettings, Settings } from './config';
 import { validateNick, offlineUuid } from './auth/offline';
 import { canUseNick, isReserved } from './auth/accounts';
 import { LAUNCHER_TAG, readInstallerBundle, publishLauncherUpdate } from './admin/launcherRelease';
+import { DiscordPresence, Activity } from './discord';
 import { clampRam, totalRamMb, MIN_RAM_MB } from './system';
 import { syncModpack, prepareGame, gameArgv, friendly, javaSummary } from './pipeline';
 import { readInstalled, fetchRemote, packSource, Modpack } from './modpack/manifest';
 import { Catalog, CatalogEntry, fetchCatalog, emptyCatalog, validateCatalog } from './catalog/catalog';
-import { loaderVersionId, listVersions, isLoader } from './loaders/loaders';
+import { loaderVersionId, listVersions, isLoader, LOADER_LABEL } from './loaders/loaders';
 import { versionJsonPath } from './minecraft/install';
 import { launchGame } from './launch/launch';
 import { GitHub, buildPublish, publish, AddFile, PackMeta } from './admin/publish';
@@ -21,7 +22,7 @@ import { startDeviceFlow, pollDeviceFlow } from './admin/auth';
 import { loadCatalog, createPack, updatePack, setCover, setPublished, deletePack } from './admin/catalogAdmin';
 import { isAbort } from './net/download';
 
-const CFG: { repo: string; githubClientId: string; legacyTag: string } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'launcher.json'), 'utf8'));
+const CFG: { repo: string; githubClientId: string; legacyTag: string; discordClientId?: string } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'launcher.json'), 'utf8'));
 
 interface State {
   phase: 'idle' | 'busy' | 'playing';
@@ -48,6 +49,31 @@ const state: State = { phase: 'idle', activePack: null, label: '', done: 0, tota
 function push(patch: Partial<State> = {}): void {
   Object.assign(state, patch);
   win?.webContents.send('state', state);
+  presence();
+}
+
+// ---------- Discord Rich Presence ----------
+const discord = CFG.discordClientId ? new DiscordPresence(CFG.discordClientId) : null;
+let playingSince = 0; let lastPresence = '';
+/** Only coarse changes reach Discord (it rate-limits updates), so per-file progress labels are left out. */
+function presence(): void {
+  if (!discord) return;
+  const pack = state.activePack ? allEntries().find((e) => e.id === state.activePack) : undefined;
+  let a: Activity;
+  if (state.phase === 'playing' && pack) {
+    if (!playingSince) playingSince = Date.now();
+    const m = remote.get(pack.id) ?? readInstalled(instanceDir(p.root, pack.id));
+    const loader = m && m.loader !== 'vanilla' ? ` · ${LOADER_LABEL[m.loader]}` : '';
+    a = { details: `Jugando ${pack.name}`, state: m ? `Minecraft ${m.minecraft}${loader}` : undefined, startTimestamp: playingSince };
+  } else {
+    playingSince = 0;
+    a = state.phase === 'busy' && pack
+      ? { details: `Preparando ${pack.name}`, state: 'Instalando y actualizando' }
+      : { details: 'En el launcher', state: state.nick ? 'Eligiendo modpack' : 'Iniciando sesión' };
+  }
+  a = { ...a, largeImage: 'vortex', largeText: `Vortex Launcher ${app.getVersion()}` };
+  const key = JSON.stringify(a);
+  if (key !== lastPresence) { lastPresence = key; discord.set(a); }
 }
 const bump = () => push({ revision: state.revision + 1 });
 const progress = (label: string, done: number, total: number) => push({ label, done, total });
@@ -498,6 +524,7 @@ else {
     state.nick = settings.nick ?? null;
     registerIpc();
     createWindow();
+    discord?.start(); presence();
     win!.webContents.once('did-finish-load', async () => {
       const t = readToken();
       if (t) {
@@ -523,4 +550,5 @@ else {
     if (!app.isPackaged && process.env.WATUSSI_FAKE_UPDATE) win!.webContents.once('did-finish-load', () => sendUpdate({ state: 'available', version: process.env.WATUSSI_FAKE_UPDATE }));
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => discord?.stop());
 }

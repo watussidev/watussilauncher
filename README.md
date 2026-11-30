@@ -79,3 +79,12 @@ Los releases de modpacks deben seguir marcados como **pre-release** para que no 
 - Procesos lanzados con argumentos separados (sin shell).
 - Administración: login con GitHub (Device Flow). Los permisos los aplica GitHub en el servidor (escritura en el repo); el launcher no tiene contraseñas ni claves. El token se guarda cifrado con Windows (DPAPI), nunca en logs. Cada cambio del catálogo es un commit (auditoría).
 - Renderer aislado (`contextIsolation`, `sandbox`, sin `nodeIntegration`, CSP estricta).
+
+## Discord Rich Presence
+
+El launcher muestra en Discord el logo de Vortex y lo que está haciendo el jugador: "En el launcher", "Preparando <modpack>" o "Jugando <modpack>" (con versión de Minecraft, loader y tiempo de juego). Habla con Discord por su conexión local (sin librerías extra); si Discord no está abierto, reintenta cada 20 s sin molestar.
+
+Configuración (una vez):
+1. En https://discord.com/developers/applications → **New Application** → nombre **Vortex Launcher** (es lo que Discord muestra como "Jugando a …").
+2. **Rich Presence → Art Assets**: sube `assets/logos/vortex-discord-1024.png` con el nombre **`vortex`**.
+3. Copia el **Application ID** (General Information) en `config/launcher.json` → `"discordClientId"` y compila una versión nueva. Con el campo vacío, la presencia está desactivada.
